@@ -46,7 +46,7 @@ void entry(void) {
 				add_new_fs(sender, buffer);
 				break;
 			case CODE_vfs_detect_fs:
-				detect_fs((detectfs_request *)buffer);
+				detect_fs(*(u32*)buffer);
 				break;
 			default:
 				dprintf("VFS: Unknown %i\n",(int)code);
