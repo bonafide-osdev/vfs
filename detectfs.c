@@ -24,7 +24,10 @@ void add_new_drive(thread_num devprocess, drivereg_request *request)
 	drives[numdrives].fs = NULL;	// none found on it yet
 	drives[numdrives].readcode = request->readcode;
 	drives[numdrives].writecode = request->writecode;
+	drives[numdrives].did = (numfs + 10) * numdrives + 5;	// I dunno why... just to give it some uniqueness
 	numdrives++;
+
+	send_ipc(devprocess, CODE_vfs_reg_reply, &drives[numdrives - 1].did, sizeof(u32), NULL, 0);
 
 	return;
 }
@@ -38,7 +41,12 @@ void detect_fs(detectfs_request *request){
 		send_ipc(allfs[i].handler, CODE_vfs_detect_fs, request, sizeof(detectfs_request), NULL, 0);
 		receive_ipc_from(allfs[i].handler, &code, NULL, 0, NULL, 0);
 		if(code == 1){
-			drives[i].fs = &allfs[i];
+			// (the drive with that id, if it registered)
+			for(u32 d = 0; d < numdrives; d++){
+				if(drives[d].did == request->did){
+					drives[d].fs = &allfs[i];
+				}
+			}
 			dprintf("FS found: %s\n", allfs[i].name);
 			return;
 		}
@@ -73,7 +81,6 @@ void add_new_fs(thread_num devprocess, const char *name){
 			}
 		}
 	}
-	
 	numfs++;
 	
 	return;

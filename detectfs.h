@@ -13,7 +13,7 @@ struct file_system{
 struct drive{
 	thread_num handler;
 	struct file_system *fs;
-
+	u32 did;			// device ID
 	u32 readcode, writecode;
 };
 
