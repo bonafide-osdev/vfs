@@ -2,7 +2,6 @@
 #include "diag.h"
 #include "locks.h"
 #include "vfs.h"
-#include "blk.h"
 #include "malloc.h"
 #include "string.h"
 #include "extras.h"
