@@ -7,6 +7,7 @@
 typedef struct
 {
 	enum { READ, WRITE, LIST, DELETE, RENAME, MKDIR } type;
+	thread_num handler;
 	u64 offset;			// the offset into the file to act upon (ignored for LIST, DELETE, and RENAME)
 	u64 length;			// the length of the act for READ/WRITE, the maximum directory listing length for LIST (ignored for DELETE and RENAME)
 } vfs_fs_request;
