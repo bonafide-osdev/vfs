@@ -17,7 +17,6 @@ void detect_fs(detectfs_request *request){
 	
 	for(int i = 0; i < numfs; i++){
 		send_ipc(allfs[i].handler, 0xff, request, sizeof(detectfs_request), NULL, 0);
-		dprintf("DEBUG: request sent\n");
 		receive_ipc_from(allfs[i].handler, &code, NULL, 0, NULL, 0);
 		dprintf("DEBUG: recieved response...\n");
 		if(code == 1){
