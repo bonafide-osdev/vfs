@@ -73,15 +73,18 @@ void detect_fs(u32 did){
 	request.readcode = drive->readcode;
 	request.writecode = drive->writecode;
 
-	for (i = 0; i < numfs; i++)
+	if (request.device_handler.pid != INVALID_PID)
 	{
-		send_ipc(allfs[i].handler, CODE_vfs_detect_fs, &request, sizeof(detectfs_request), NULL, 0);
-		receive_ipc_from(allfs[i].handler, &code, NULL, 0, NULL, 0);
-		if(code == 1)
+		for (i = 0; i < numfs; i++)
 		{
-			drive->fs = &allfs[i];
-			dprintf("FS found: %s\n", allfs[i].name);
-			return;
+			send_ipc(allfs[i].handler, CODE_vfs_detect_fs, &request, sizeof(detectfs_request), NULL, 0);
+			receive_ipc_from(allfs[i].handler, &code, NULL, 0, NULL, 0);
+			if(code == 1)
+			{
+				drive->fs = &allfs[i];
+				dprintf("FS found: %s\n", allfs[i].name);
+				return;
+			}
 		}
 	}
 	
