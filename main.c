@@ -1,6 +1,7 @@
 #include "os.h"
 #include "locks.h"
 #include "vfs.h"
+#include "detectfs.h"
 #include "diag.h"
 #include "console.h"
 #include "locks.h"
@@ -34,6 +35,12 @@ void entry(void) {
 			case 1: printf("VFS: 1 yippy read time\n");
 				break;
 			case 2: printf("VFS: 2 yippy write time\n");
+				break;
+			case 0xfe:
+				add_new_fs(sender, buffer);
+				break;
+			case 0xff:
+				detect_fs((detectfs_request *)buffer);
 				break;
 			default: printf("VFS: Unknown %i\n",(int)code);
 				break;
