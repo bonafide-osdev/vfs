@@ -1,6 +1,7 @@
 #include "os.h"
 #include "locks.h"
 #include "vfs.h"
+#include "uvfs.h"
 #include "detectfs.h"
 #include "diag.h"
 #include "console.h"

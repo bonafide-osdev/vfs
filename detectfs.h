@@ -12,18 +12,10 @@ struct file_system{
 
 struct drive{
 	thread_num handler;
-	struct file_system fs;
+	struct file_system *fs;
 
 	u32 readcode, writecode;
 };
-
-typedef struct{
-	thread_num device_handler;
-	
-	u32 readcode, writecode;
-} detectfs_request;
-
-
 
 void detect_fs(detectfs_request *request);
 void add_new_fs(thread_num devprocess, const char *name);

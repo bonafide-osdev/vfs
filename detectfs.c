@@ -1,5 +1,6 @@
 #include "locks.h"
 #include "vfs.h"
+#include "uvfs.h"
 #include "detectfs.h"
 #include "diag.h"
 #include "string.h"
@@ -19,7 +20,7 @@ void detect_fs(detectfs_request *request){
 		send_ipc(allfs[i].handler, 0xff, request, sizeof(detectfs_request), NULL, 0);
 		receive_ipc_from(allfs[i].handler, &code, NULL, 0, NULL, 0);
 		if(code == 1){
-			drives[i].fs = allfs[i];
+			drives[i].fs = &allfs[i];
 			dprintf("FS found: %s\n", allfs[i].name);
 			return;
 		}
@@ -44,11 +45,11 @@ void add_new_fs(thread_num devprocess, const char *name){
 	allfs[numfs].handler = devprocess;
 	
 	for(int i = 0; i < numdrives; i++){    //check for previously unusable disks
-		if(drives[i].fs.handler.tid == INVALID_TID){
+		if(drives[i].fs == NULL){	// no file system found on it yet
 			send_ipc(allfs[numfs].handler, 0xff, NULL, 0, NULL, 0);
 			receive_ipc_from(allfs[numfs].handler, &code, NULL, 0, NULL, 0);
 			if(code == 1){
-				drives[i].fs = allfs[numfs];
+				drives[i].fs = &allfs[numfs];
 				dprintf("FS found\n");
 				break;
 			}
