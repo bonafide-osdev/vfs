@@ -22,8 +22,7 @@ void entry(void) {
 	vfs_init();
 	mkdir("/demo");
 	touch("/demo/test");
-	i_give_up();
-
+	
 	printf("OK\n");
 	
 	while(1) {
