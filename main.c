@@ -50,7 +50,8 @@ void entry(void) {
 				send_ipc(sender, 0x01, NULL, 0, NULL, 0);
 				break;
 			case CODE_vfs_create:
-				vfs_write(buffer, sender, NULL, 0, 0);	// (an empty write creates it)
+				shared_buffer[BUFFER_SIZE - 1] = '\0';	// (the path comes in the shared buffer)
+				vfs_write(shared_buffer, sender, NULL, 0, 0);	// (an empty write creates it)
 				send_ipc(sender, 0x01, NULL, 0, NULL, 0);
 				break;
 			case CODE_vfs_rename:
@@ -59,15 +60,17 @@ void entry(void) {
 				send_ipc(sender, 0x01, NULL, 0, NULL, 0);
 				break;
 			case CODE_vfs_delete:
-				vfs_delete(buffer, sender);
+				shared_buffer[BUFFER_SIZE - 1] = '\0';	// (the path comes in the shared buffer)
+				vfs_delete(shared_buffer, sender);
 				send_ipc(sender, 0x01, NULL, 0, NULL, 0);
 				break;
 			case CODE_vfs_list:
 				vfs_list(buffer, sender, shared_buffer, BUFFER_SIZE);
 				send_ipc(sender, 0x01, NULL, 0, shared_buffer, BUFFER_SIZE);
 				break;
-			case CODE_vfs_create_dir:
-				vfs_mkdir(buffer, sender);
+			case CODE_vfs_mkdir:
+				shared_buffer[BUFFER_SIZE - 1] = '\0';	// (the path comes in the shared buffer)
+				vfs_mkdir(shared_buffer, sender);
 				send_ipc(sender, 0x01, NULL, 0, NULL, 0);
 				break;
 			case CODE_vfs_remove_drive:

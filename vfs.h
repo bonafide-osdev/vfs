@@ -1,8 +1,6 @@
-
-/* Here we should think about POSIX functions  :) - GaLi */
 #include "uvfs.h"
 
-#define	VERSION	"0.0"
+#define VERSION	"0.1 : Dragon88"
 
 typedef struct
 {
