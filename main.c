@@ -5,15 +5,18 @@
 #include "detectfs.h"
 #include "diag.h"
 #include "console.h"
-#include "locks.h"
 #include "malloc.h"
+#include "string.h"
 
-#define BUFFER_SIZE 1024
+#define BUFFER_SIZE 4096
 
 void entry(void) {
 	u32 code;
 	char * buffer = (char *) malloc(BUFFER_SIZE);
+	char *shared_buffer = (char*)virt_alloc(BUFFER_SIZE);
 	thread_num sender;
+	int length;
+	int offset;
 
 	set_ipc_name("VFS");
 
@@ -23,16 +26,49 @@ void entry(void) {
 	
 	while(1) {
 		// handle IPC
-		receive_ipc(&sender, &code, buffer, BUFFER_SIZE, NULL, 0);
+		receive_ipc(&sender, &code, buffer, BUFFER_SIZE, shared_buffer, BUFFER_SIZE);
+		buffer[BUFFER_SIZE - 1] = '\0';	// (the path must end in the buffer)
 		switch (code) {
-			case CODE_vfs_unused:
-				dprintf("VFS: 0 isnt used\n");
-				break;
 			case CODE_vfs_read:
-				dprintf("VFS: 1 yippy read time\n");
+				memcpy(&offset, &shared_buffer[0], 4);
+				memcpy(&length, &shared_buffer[4], 4);
+				if (length < 0 || length > BUFFER_SIZE - 8) {	// (the data must fit after offset and length)
+					send_ipc(sender, 0, NULL, 0, NULL, 0);
+					break;
+				}
+				vfs_read(buffer, sender, &shared_buffer[8], offset, length);
+				send_ipc(sender, 0x01, NULL, 0, &shared_buffer[8], length);
 				break;
 			case CODE_vfs_write:
-				dprintf("VFS: 2 yippy write time\n");
+				memcpy(&offset, &shared_buffer[0], 4);
+				memcpy(&length, &shared_buffer[4], 4);
+				if (length < 0 || length > BUFFER_SIZE - 8) {	// (the data must fit after offset and length)
+					send_ipc(sender, 0, NULL, 0, NULL, 0);
+					break;
+				}
+				vfs_write(buffer, sender, &shared_buffer[8], offset, length);
+				send_ipc(sender, 0x01, NULL, 0, NULL, 0);
+				break;
+			case CODE_vfs_create:
+				vfs_write(buffer, sender, NULL, 0, 0);	// (an empty write creates it)
+				send_ipc(sender, 0x01, NULL, 0, NULL, 0);
+				break;
+			case CODE_vfs_rename:
+				shared_buffer[BUFFER_SIZE - 1] = '\0';	// (the new path must end in it too)
+				vfs_rename(buffer, sender, shared_buffer);
+				send_ipc(sender, 0x01, NULL, 0, NULL, 0);
+				break;
+			case CODE_vfs_delete:
+				vfs_delete(buffer, sender);
+				send_ipc(sender, 0x01, NULL, 0, NULL, 0);
+				break;
+			case CODE_vfs_list:
+				vfs_list(buffer, sender, shared_buffer, BUFFER_SIZE);
+				send_ipc(sender, 0x01, NULL, 0, shared_buffer, BUFFER_SIZE);
+				break;
+			case CODE_vfs_create_dir:
+				vfs_mkdir(buffer, sender);
+				send_ipc(sender, 0x01, NULL, 0, NULL, 0);
 				break;
 			case CODE_vfs_remove_drive:
 				remove_drive(sender, *(u32*)buffer);

@@ -12,10 +12,10 @@ typedef struct
 	u64 length;			// the length of the act for READ/WRITE, the maximum directory listing length for LIST (ignored for DELETE and RENAME)
 } vfs_fs_request;
 
-int vfs_do_request(vfs_fs_request request, const char *path1, const char *path2, void *buffer);	// path1 is always used, path2 is only used for RENAME
-int vfs_mkdir(const char *path);
-int vfs_delete(const char *path);
-int vfs_write(const char *path, void *data, int offset, int length);
-int vfs_read(const char *path, void *data, int offset, int length);
-int vfs_rename(const char *path, const char *newpath);
-int vfs_list(const char *path, char *listing, int maxlength);
+int vfs_do_request(vfs_fs_request request, thread_num sender, const char *path1, const char *path2, void *buffer);	// path1 is always used, path2 is only used for RENAME
+int vfs_mkdir(const char *path, thread_num sender);
+int vfs_delete(const char *path, thread_num sender);
+int vfs_write(const char *path, thread_num sender, void *data, int offset, int length);
+int vfs_read(const char *path, thread_num sender, void *data, int offset, int length);
+int vfs_rename(const char *path, thread_num sender, const char *newpath);
+int vfs_list(const char *path, thread_num sender, char *listing, int maxlength);
