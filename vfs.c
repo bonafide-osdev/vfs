@@ -18,7 +18,7 @@ void vfs_init(void){
 	vfs_root->priv = NULL;
 	vfs_root->lock = initial_lock;
 	strcpy(vfs_root->name,"root");
-	print("vfs is a go!\n");
+	printf("vfs is a go!\n");
 	return;
 }
 
@@ -43,7 +43,7 @@ int vfs_create_dir(const char *name,const char *path){
 	temp->sub_dirs[id]->directory_count = 0;
 	temp->sub_dirs[id]->file_count = 0;
 	temp->sub_dirs[id]->lock = initial_lock;
-	print("Created Dir %s in %s\n",name,path);
+	printf("Created Dir %s in %s\n",name,path);
 	release_lock(&temp->lock);
 	return 0;
 }
@@ -65,7 +65,7 @@ int vfs_create_file(const char *name,const char *path){
 	temp->files[id] = malloc(sizeof(struct vfs_file));
 	strcpy(temp->files[id]->name,name);
 	temp->files[id]->length = 0;
-	print("Created File %s in %s\n",name,path);
+	printf("Created File %s in %s\n",name,path);
 	release_lock(&temp->lock);
 	return 0;
 }
@@ -102,7 +102,7 @@ struct vfs_dir *vfs_find_dir(const char *path){
 void mkdir(const char *path){
 	char **split;
 	split = seperate_path(path,2);
-	print("vfs_create_dir(%s,%s);\n",split[1],split[0]);
+	printf("vfs_create_dir(%s,%s);\n",split[1],split[0]);
 	vfs_create_dir(split[1],split[0]);
 	cleanup_path(split,2);
 }
@@ -110,7 +110,7 @@ void mkdir(const char *path){
 void touch(const char *path){
 	char **split;
 	split = seperate_path(path,2);
-	print("vfs_create_file(%s,%s);\n",split[1],split[0]);
+	printf("vfs_create_file(%s,%s);\n",split[1],split[0]);
 	vfs_create_file(split[1],split[0]);
 	cleanup_path(split,2);
 }

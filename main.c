@@ -16,8 +16,7 @@ void entry(void) {
 
 	set_ipc_name("VFS");
 
-	grab_console();
-	print("VFS: v%s starting...   ", VERSION);
+	printf("VFS: v%s starting...   ", VERSION);
 
 	/* Do initialisation here */
 	vfs_init();
@@ -25,25 +24,22 @@ void entry(void) {
 	touch("/demo/test");
 	i_give_up();
 
-	print("OK\n");
-	release_console();
-
+	printf("OK\n");
+	
 	while(1) {
 		// handle IPC
 		receive_ipc(&sender, &code, buffer, BUFFER_SIZE, NULL, 0);
 		codet = code;
-		grab_console();
 		switch (code) {
-			case 0: print("VFS: 0 isnt used\n");
+			case 0: printf("VFS: 0 isnt used\n");
 				break;
-			case 1: print("VFS: 1 yippy read time\n");
+			case 1: printf("VFS: 1 yippy read time\n");
 				break;
-			case 2: print("VFS: 2 yippy write time\n");
+			case 2: printf("VFS: 2 yippy write time\n");
 				break;
-			default: print("VFS: Unknown %i\n",codet);
+			default: printf("VFS: Unknown %i\n",codet);
 				break;
 		}
-		release_console();
 		i_give_up();
 	}
 }
