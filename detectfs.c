@@ -61,6 +61,7 @@ void detect_fs(u32 did){
 		if (drives[i].did == did)
 		{
 			drive = &drives[i];
+			break;
 		}
 	}
 	if (drive == NULL)
