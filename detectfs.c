@@ -27,11 +27,9 @@ void add_new_drive(thread_num devprocess, drivereg_request *request)
 	drives[numdrives].handler = request->device_handler;
 	drives[numdrives].fs = NULL;	// none found on it yet
 	drives[numdrives].readcode = request->readcode;
+	drives[numdrives].did = request->did;
 	drives[numdrives].writecode = request->writecode;
-	drives[numdrives].did = (numfs + 10) * numdrives + 5;	// I dunno why... just to give it some uniqueness
 	numdrives++;
-
-	send_ipc(devprocess, CODE_vfs_reg_reply, &drives[numdrives - 1].did, sizeof(u32), NULL, 0);
 
 	return;
 }

@@ -49,8 +49,13 @@ void entry(void) {
 				add_new_fs(sender, buffer);
 				break;
 			case CODE_vfs_detect_fs:
-				detect_fs(*(u32*)buffer);
+			{
+				u32 did = *(u32*)buffer;	// (before the name goes over it)
+				get_thread_name(sender, buffer, BUFFER_SIZE);
+				dprintf("from %s\n", buffer);
+				detect_fs(did);
 				break;
+			}
 			default:
 				dprintf("VFS: Unknown %i\n",(int)code);
 				break;
