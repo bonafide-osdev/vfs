@@ -11,6 +11,24 @@ static struct drive drives[10];       //make these linked lists
 static u8 numfs;
 static u8 numdrives;
 
+void add_new_drive(thread_num devprocess, drivereg_request *request)
+{
+	if(numdrives >= sizeof(drives) / sizeof(drives[0])){
+		dprintf("no room for another drive\n");
+		return;
+	}
+
+	dprintf("adding drive...\n");
+
+	drives[numdrives].handler = devprocess;
+	drives[numdrives].fs = NULL;	// none found on it yet
+	drives[numdrives].readcode = request->readcode;
+	drives[numdrives].writecode = request->writecode;
+	numdrives++;
+
+	return;
+}
+
 void detect_fs(detectfs_request *request){
 	u32 code;
 	

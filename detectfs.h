@@ -17,6 +17,7 @@ struct drive{
 	u32 readcode, writecode;
 };
 
+void add_new_drive(thread_num devprocess, drivereg_request *request);
 void detect_fs(detectfs_request *request);
 void add_new_fs(thread_num devprocess, const char *name);
 
