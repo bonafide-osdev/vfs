@@ -48,14 +48,15 @@ int vfs_do_request(vfs_fs_request request, thread_num sender, const char *path1,
 		request.handler = handler;
 		get_thread_name(handler, mp, sizeof(mp));
 		dprintf("Request handler: %s (0x%X:0x%X)\n", mp, (unsigned)handler.pid, (unsigned)handler.tid);
-		paths = malloc(len1 + len2 + 2);
+		// (a block of its own, to share: svn r538)
+		paths = virt_alloc(len1 + len2 + 2);
 		if (paths == NULL)
 			return 0;
 		memcpy(paths, path1, len1 + 1);
 		memcpy(&paths[len1 + 1], path2, len2 + 1);
 		send_ipc(handler, CODE_vfs_request, &request, sizeof(request), buffer, request.length);
 		send_ipc(handler, CODE_vfs_request_paths, NULL, 0, paths, len1 + len2 + 2);
-		free(paths);
+		virt_free(paths, len1 + len2 + 2);
 		// the driver's answer (non-zero when it worked), with any data
 		receive_ipc_from(handler, &code, NULL, 0, buffer, request.length);
 	}
