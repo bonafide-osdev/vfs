@@ -89,7 +89,7 @@ void detect_fs(u32 did){
 	return;
 }
 
-void add_new_fs(thread_num devprocess, const char *name){
+void add_new_fs(thread_num devprocess, const char *name, u8 autodetect){
 	u32 code;
 	
 	if(numfs >= sizeof(allfs) / sizeof(allfs[0])){
@@ -102,14 +102,16 @@ void add_new_fs(thread_num devprocess, const char *name){
 	dprintf("adding file system: %s\n", allfs[numfs].name);
 	allfs[numfs].handler = devprocess;
 	
-	for(int i = 0; i < numdrives; i++){    //check for previously unusable disks
-		if(drives[i].fs == NULL){	// no file system found on it yet
-			send_ipc(allfs[numfs].handler, CODE_vfs_detect_fs, NULL, 0, NULL, 0);
-			receive_ipc_from(allfs[numfs].handler, &code, NULL, 0, NULL, 0);
-			if(code == 1){
-				drives[i].fs = &allfs[numfs];
-				dprintf("FS found\n");
-				break;
+	if(autodetect){
+		for(int i = 0; i < numdrives; i++){    //check for previously unusable disks
+			if(drives[i].fs == NULL){	// no file system found on it yet
+				send_ipc(allfs[numfs].handler, CODE_vfs_detect_fs, NULL, 0, NULL, 0);
+				receive_ipc_from(allfs[numfs].handler, &code, NULL, 0, NULL, 0);
+				if(code == 1){
+					drives[i].fs = &allfs[numfs];
+					dprintf("FS found\n");
+					break;
+				}
 			}
 		}
 	}

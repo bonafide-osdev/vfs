@@ -41,7 +41,7 @@ void entry(void) {
 				add_new_drive(sender, (drivereg_request*)buffer);
 				break;
 			case CODE_vfs_add_fs:
-				add_new_fs(sender, buffer);
+				add_new_fs(sender, buffer, 1);
 				break;
 			case CODE_vfs_detect_fs:
 				detect_fs(*(u32*)buffer);
