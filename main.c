@@ -16,7 +16,7 @@ void entry(void) {
 
 	set_ipc_name("VFS");
 
-	dprintf("VFS: v%s starting...   ", VERSION);
+	dprintf("VFS: v%s starting...\n", VERSION);
 
 	/* Do initialisation here */
 	vfs_init();

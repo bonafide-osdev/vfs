@@ -13,11 +13,13 @@ static u8 numdrives;
 void detect_fs(detectfs_request *request){
 	u32 code;
 	
-	dprintf("detecting FS... ");
+	dprintf("detecting FS...\n");
 	
 	for(int i = 0; i < numfs; i++){
 		send_ipc(allfs[i].handler, 0xff, request, sizeof(detectfs_request), NULL, 0);
+		dprintf("DEBUG: request sent\n");
 		receive_ipc_from(allfs[i].handler, &code, NULL, 0, NULL, 0);
+		dprintf("DEBUG: recieved response...\n");
 		if(code == 1){
 			drives[i].fs = allfs[i];
 			dprintf("FS found: %s\n", allfs[i].name);
