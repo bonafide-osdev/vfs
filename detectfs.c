@@ -26,9 +26,7 @@ void add_new_drive(thread_num devprocess, drivereg_request *request)
 	}
 	drives[numdrives].handler = request->device_handler;
 	drives[numdrives].fs = NULL;	// none found on it yet
-	drives[numdrives].readcode = request->readcode;
 	drives[numdrives].did = request->did;
-	drives[numdrives].writecode = request->writecode;
 	numdrives++;
 
 	return;
@@ -70,8 +68,6 @@ void detect_fs(u32 did){
 	}
 	request.device_handler = drive->handler;
 	request.did = did;
-	request.readcode = drive->readcode;
-	request.writecode = drive->writecode;
 
 	if (request.device_handler.pid != INVALID_PID)
 	{
