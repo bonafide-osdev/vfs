@@ -49,7 +49,7 @@ void detect_fs(u32 did){
 	int i;
 	detectfs_request request;
 
-	dprintf("detecting FS...\n");
+	dprintf("detecting FS (did=0x%x)...\n", (unsigned)did);
 
 	struct drive *drive = NULL;
 	for (i = 0; i < numdrives; i++)
