@@ -19,11 +19,6 @@ void entry(void) {
 
 	dprintf("VFS: v%s starting...\n", VERSION);
 
-	/* Do initialisation here */
-	vfs_init();
-	mkdir("/demo");
-	touch("/demo/test");
-	
 	dprintf("OK\n");
 	
 	while(1) {
