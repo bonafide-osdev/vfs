@@ -46,6 +46,8 @@ int vfs_do_request(vfs_fs_request request, thread_num sender, const char *path1,
 	if (handler.pid != INVALID_PID)
 	{
 		request.handler = handler;
+		get_thread_name(handler, mp, sizeof(mp));
+		dprintf("Request handler: %s (0x%X:0x%X)\n", mp, (unsigned)handler.pid, (unsigned)handler.tid);
 		paths = malloc(len1 + len2 + 2);
 		if (paths == NULL)
 			return 0;
@@ -59,6 +61,7 @@ int vfs_do_request(vfs_fs_request request, thread_num sender, const char *path1,
 	}
 	else
 	{
+		dprintf("Bad mountpoint driver!\n");
 		code = 0;
 	}
 	return code;
