@@ -30,19 +30,23 @@ void entry(void) {
 		// handle IPC
 		receive_ipc(&sender, &code, buffer, BUFFER_SIZE, NULL, 0);
 		switch (code) {
-			case 0: dprintf("VFS: 0 isnt used\n");
+			case CODE_vfs_unused:
+				dprintf("VFS: 0 isnt used\n");
 				break;
-			case 1: dprintf("VFS: 1 yippy read time\n");
+			case CODE_vfs_read:
+				dprintf("VFS: 1 yippy read time\n");
 				break;
-			case 2: dprintf("VFS: 2 yippy write time\n");
+			case CODE_vfs_write:
+				dprintf("VFS: 2 yippy write time\n");
 				break;
-			case 0xfe:
+			case CODE_vfs_add_fs:
 				add_new_fs(sender, buffer);
 				break;
-			case 0xff:
+			case CODE_vfs_detect_fs:
 				detect_fs((detectfs_request *)buffer);
 				break;
-			default: dprintf("VFS: Unknown %i\n",(int)code);
+			default:
+				dprintf("VFS: Unknown %i\n",(int)code);
 				break;
 		}
 		i_give_up();
