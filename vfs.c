@@ -2,6 +2,7 @@
 #include "diag.h"
 #include "locks.h"
 #include "vfs.h"
+#include "uvfs.h"
 #include "malloc.h"
 #include "string.h"
 #include "extras.h"
@@ -93,6 +94,19 @@ struct vfs_dir *vfs_find_dir(const char *path){
 	free(test_dir);
 	cleanup_path(split,slashs-1);
 	return temp;
+}
+
+// Passes a request on to a file system (only ext2 so far; nothing waits for an answer yet)
+int vfs_do_request(vfs_fs_request request, void *buffer)
+{
+	thread_num handler;
+
+	handler = find_ipc_name("FS-EXT2");
+	if (handler.pid != INVALID_PID)
+	{
+		send_ipc(handler, CODE_vfs_read, &request, sizeof(request), buffer, 0);
+	}
+	return 0;
 }
 
 void mkdir(const char *path){
