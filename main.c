@@ -12,7 +12,7 @@
 
 void entry(void) {
 	u32 code;
-	char * buffer = (char *) malloc(BUFFER_SIZE);
+	char *buffer = (char *)malloc(BUFFER_SIZE);
 	char *shared_buffer = (char*)virt_alloc(BUFFER_SIZE);
 	thread_num sender;
 	int length;
@@ -32,12 +32,12 @@ void entry(void) {
 			case CODE_vfs_read:
 				memcpy(&offset, &shared_buffer[0], 4);
 				memcpy(&length, &shared_buffer[4], 4);
-				if (length < 0 || length > BUFFER_SIZE - 8) {	// (the data must fit after offset and length)
+				if (length < 0 || length > BUFFER_SIZE) {	// (the data must fit the shared buffer)
 					send_ipc(sender, 0, NULL, 0, NULL, 0);
 					break;
 				}
-				vfs_read(buffer, sender, &shared_buffer[8], offset, length);
-				send_ipc(sender, 0x01, NULL, 0, &shared_buffer[8], length);
+				vfs_read(buffer, sender, shared_buffer, offset, length);
+				send_ipc(sender, 0x01, NULL, 0, shared_buffer, length);
 				break;
 			case CODE_vfs_write:
 				memcpy(&offset, &shared_buffer[0], 4);
