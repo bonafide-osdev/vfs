@@ -102,15 +102,13 @@ struct vfs_dir *vfs_find_dir(const char *path){
 void mkdir(const char *path){
 	char **split;
 	split = seperate_path(path,2);
-	printf("vfs_create_dir(%s,%s);\n",split[1],split[0]);
-	vfs_create_dir(split[1],split[0]);
+	printf("vfs_create_dir(%s,%s); = %i\n",split[1],split[0],vfs_create_dir(split[1],split[0]));
 	cleanup_path(split,2);
 }
 
 void touch(const char *path){
 	char **split;
 	split = seperate_path(path,2);
-	printf("vfs_create_file(%s,%s);\n",split[1],split[0]);
-	vfs_create_file(split[1],split[0]);
+	printf("vfs_create_file(%s,%s); = %i\n",split[1],split[0],vfs_create_file(split[1],split[0]));
 	cleanup_path(split,2);
 }

@@ -10,7 +10,6 @@
 
 void entry(void) {
 	u32 code;
-	unsigned int codet;
 	char * buffer = (char *) malloc(BUFFER_SIZE);
 	thread_num sender;
 
@@ -29,7 +28,6 @@ void entry(void) {
 	while(1) {
 		// handle IPC
 		receive_ipc(&sender, &code, buffer, BUFFER_SIZE, NULL, 0);
-		codet = code;
 		switch (code) {
 			case 0: printf("VFS: 0 isnt used\n");
 				break;
@@ -37,7 +35,7 @@ void entry(void) {
 				break;
 			case 2: printf("VFS: 2 yippy write time\n");
 				break;
-			default: printf("VFS: Unknown %i\n",codet);
+			default: printf("VFS: Unknown %i\n",(int)code);
 				break;
 		}
 		i_give_up();
