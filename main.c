@@ -2,6 +2,7 @@
 #include "locks.h"
 #include "vfs.h"
 #include "diag.h"
+#include "console.h"
 #include "locks.h"
 #include "malloc.h"
 
@@ -15,7 +16,7 @@ void entry(void) {
 
 	set_ipc_name("VFS");
 
-	//grab_startup_lock();
+	grab_console();
 	print("VFS: v%s starting...   ", VERSION);
 
 	/* Do initialisation here */
@@ -25,12 +26,13 @@ void entry(void) {
 	i_give_up();
 
 	print("OK\n");
-	//release_startup_lock();
+	release_console();
 
 	while(1) {
 		// handle IPC
 		receive_ipc(&sender, &code, buffer, BUFFER_SIZE, NULL, 0);
 		codet = code;
+		grab_console();
 		switch (code) {
 			case 0: print("VFS: 0 isnt used\n");
 				break;
@@ -41,6 +43,7 @@ void entry(void) {
 			default: print("VFS: Unknown %i\n",codet);
 				break;
 		}
+		release_console();
 		i_give_up();
 	}
 }
