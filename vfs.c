@@ -8,7 +8,7 @@
 #include "extras.h"
 #include "auth.h"
 
-// Passes a request on to a file system (only ext2 so far; nothing waits for an answer yet).
+// Passes a request on to the mount point's driver (nothing waits for an answer yet).
 // path1 starts with its mount point, :name:, which AUTH turns into the driver for sender.
 // The paths follow as one shared block: path1, its terminator, path2 (empty when NULL), its terminator.
 int vfs_do_request(vfs_fs_request request, thread_num sender, const char *path1, const char *path2, void *buffer)
@@ -40,10 +40,10 @@ int vfs_do_request(vfs_fs_request request, thread_num sender, const char *path1,
 	len1 = strlen(path1);
 	len2 = strlen(path2);
 
-	handler = find_ipc_name("FS-EXT2");
+	handler = get_mp_driver(mp, sender);
 	if (handler.pid != INVALID_PID)
 	{
-		request.handler = get_mp_driver(mp, sender);
+		request.handler = handler;
 		paths = malloc(len1 + len2 + 2);
 		if (paths == NULL)
 			return -1;
