@@ -18,7 +18,7 @@ void add_new_drive(thread_num devprocess, drivereg_request *request)
 		return;
 	}
 
-	dprintf("adding drive...\n");
+	dprintf("adding drive (did=0x%x)...\n", (unsigned)request->did);
 
 	if (devprocess.pid != request->device_handler.pid)
 	{
