@@ -16,24 +16,24 @@ void entry(void) {
 
 	set_ipc_name("VFS");
 
-	printf("VFS: v%s starting...   ", VERSION);
+	dprintf("VFS: v%s starting...   ", VERSION);
 
 	/* Do initialisation here */
 	vfs_init();
 	mkdir("/demo");
 	touch("/demo/test");
 	
-	printf("OK\n");
+	dprintf("OK\n");
 	
 	while(1) {
 		// handle IPC
 		receive_ipc(&sender, &code, buffer, BUFFER_SIZE, NULL, 0);
 		switch (code) {
-			case 0: printf("VFS: 0 isnt used\n");
+			case 0: dprintf("VFS: 0 isnt used\n");
 				break;
-			case 1: printf("VFS: 1 yippy read time\n");
+			case 1: dprintf("VFS: 1 yippy read time\n");
 				break;
-			case 2: printf("VFS: 2 yippy write time\n");
+			case 2: dprintf("VFS: 2 yippy write time\n");
 				break;
 			case 0xfe:
 				add_new_fs(sender, buffer);
@@ -41,7 +41,7 @@ void entry(void) {
 			case 0xff:
 				detect_fs((detectfs_request *)buffer);
 				break;
-			default: printf("VFS: Unknown %i\n",(int)code);
+			default: dprintf("VFS: Unknown %i\n",(int)code);
 				break;
 		}
 		i_give_up();
