@@ -20,7 +20,11 @@ void add_new_drive(thread_num devprocess, drivereg_request *request)
 
 	dprintf("adding drive...\n");
 
-	drives[numdrives].handler = devprocess;
+	if (devprocess.pid != request->device_handler.pid)
+	{
+		return;
+	}
+	drives[numdrives].handler = request->device_handler;
 	drives[numdrives].fs = NULL;	// none found on it yet
 	drives[numdrives].readcode = request->readcode;
 	drives[numdrives].writecode = request->writecode;
@@ -30,6 +34,18 @@ void add_new_drive(thread_num devprocess, drivereg_request *request)
 	send_ipc(devprocess, CODE_vfs_reg_reply, &drives[numdrives - 1].did, sizeof(u32), NULL, 0);
 
 	return;
+}
+
+void remove_drive(thread_num devprocess, u32 did)
+{
+	dprintf("removing drive...\n");
+	for (u32 i = 0; i < numdrives; i++)
+	{
+		if (drives[i].did == did && devprocess.pid == drives[i].handler.pid)
+		{
+			send_ipc(drives[i].handler, CODE_vfs_removed, NULL, 0, NULL, 0);
+		}
+	}
 }
 
 void detect_fs(u32 did){

@@ -39,6 +39,9 @@ void entry(void) {
 			case CODE_vfs_write:
 				dprintf("VFS: 2 yippy write time\n");
 				break;
+			case CODE_vfs_remove_drive:
+				remove_drive(sender, *(u32*)buffer);
+				break;
 			case CODE_vfs_add_drive:
 				add_new_drive(sender, (drivereg_request*)buffer);
 				break;
