@@ -55,6 +55,6 @@ void entry(void) {
 				dprintf("VFS: Unknown %i\n",(int)code);
 				break;
 		}
-		i_give_up();
+		yield();
 	}
 }
