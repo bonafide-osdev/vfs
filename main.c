@@ -3,8 +3,16 @@
 #include "vfs.h"
 #include "diag.h"
 #include "locks.h"
+#include "malloc.h"
+
+#define BUFFER_SIZE 1024
 
 void entry(void) {
+	u32 code;
+	unsigned int codet;
+	char * buffer = (char *) malloc(BUFFER_SIZE);
+	thread_num sender;
+
 	set_ipc_name("VFS");
 
 	grab_startup_lock();
@@ -21,6 +29,18 @@ void entry(void) {
 
 	while(1) {
 		// handle IPC
+		receive_ipc(&sender, &code, buffer, BUFFER_SIZE, NULL, 0);
+		codet = code;
+		switch (code) {
+			case 0: print("VFS: 0 isnt used\n");
+				break;
+			case 1: print("VFS: 1 yippy read time\n");
+				break;
+			case 2: print("VFS: 2 yippy write time\n");
+				break;
+			default: print("VFS: Unknown %i\n",codet);
+				break;
+		}
 		i_give_up();
 	}
 }

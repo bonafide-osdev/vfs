@@ -51,7 +51,6 @@ int vfs_create_dir(const char *name,const char *path){
 int vfs_create_file(const char *name,const char *path){
 	int id;
 	struct vfs_dir *temp;
-	print("creating %s in %s\n",name,path);
 	if(strcmp(path,"/")==0){
 		temp = vfs_root;
 	}else{
@@ -77,7 +76,6 @@ struct vfs_dir *vfs_find_dir(const char *path){
 	int slashs = count_slashs(path);
 	struct vfs_dir *temp = (struct vfs_dir *)vfs_root;
 
-	print("gonna find %s with %i slashs\n",path,slashs);
 	if(strcmp(path,"/")==0){
 		return temp;
 	}
@@ -86,7 +84,6 @@ struct vfs_dir *vfs_find_dir(const char *path){
 	char *test_dir = malloc(strlen(path) + 1);
 	do{
 		slashless(test_dir,split[s]);
-		print("gonna look for %s in %s\n",test_dir,temp->name);
 		d=0;
 		// check the count before looking at the entry
 		while((d < temp->directory_count) && (strcmp(test_dir,temp->sub_dirs[d]->name)!=0)) d++ ;
