@@ -54,8 +54,6 @@ int vfs_do_request(vfs_fs_request request, thread_num sender, const char *path1,
 	if (handler.pid != INVALID_PID)
 	{
 		request.handler = handler;
-		get_thread_name(handler, mp, sizeof(mp));
-		dprintf("Request handler: %s (0x%X:0x%X)\n", mp, (unsigned)handler.pid, (unsigned)handler.tid);
 		// (a block of its own, to share: svn r538)
 		paths = virt_alloc(len1 + len2 + 2);
 		if (paths == NULL)
@@ -67,7 +65,6 @@ int vfs_do_request(vfs_fs_request request, thread_num sender, const char *path1,
 		virt_free(paths, len1 + len2 + 2);
 		// the driver's answer (non-zero when it worked), with any data
 		receive_ipc_from(handler, &code, NULL, 0, buffer, request.length);
-		dprintf("vfs_do_request done\n");
 	}
 	else
 	{

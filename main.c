@@ -49,7 +49,9 @@ void entry(void) {
 					send_ipc(sender, 0, NULL, 0, NULL, 0);
 					break;
 				}
-				code = vfs_write(buffer, sender, &shared_buffer[8], offset, length);
+				// the data goes on from the start of the shared buffer (overlapping: memmove)
+				memmove(shared_buffer, &shared_buffer[8], length);
+				code = vfs_write(buffer, sender, shared_buffer, offset, length);
 				send_ipc(sender, code, NULL, 0, NULL, 0);
 				break;
 			case CODE_vfs_create:
