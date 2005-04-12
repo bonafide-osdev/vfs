@@ -119,3 +119,20 @@ void add_new_fs(thread_num devprocess, const char *name, u8 autodetect){
 	
 	return;
 }
+
+// The file system handling a driver's drive (INVALID_PID when there is none)
+thread_num get_fs(thread_num device)
+{
+	thread_num fs = { INVALID_PID, INVALID_TID };
+	int idx;
+	for (idx = 0; idx < numdrives; idx++)
+	{
+		// (the first of the driver's drives with a file system)
+		if (device.pid == drives[idx].handler.pid && drives[idx].fs != NULL)
+		{
+			fs = drives[idx].fs->handler;
+			break;
+		}
+	}
+	return fs;
+}

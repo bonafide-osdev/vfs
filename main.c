@@ -17,6 +17,7 @@ void entry(void) {
 	thread_num sender;
 	int length;
 	int offset;
+	char temp[128];
 
 	set_ipc_name("VFS");
 
@@ -28,6 +29,8 @@ void entry(void) {
 		// handle IPC
 		receive_ipc(&sender, &code, buffer, BUFFER_SIZE, shared_buffer, BUFFER_SIZE);
 		buffer[BUFFER_SIZE - 1] = '\0';	// (the path must end in the buffer)
+		get_thread_name(sender, temp, sizeof(temp));
+		dprintf("VFS: Got request %i from %s\n", (int)code, temp);
 		switch (code) {
 			case CODE_vfs_read:
 				memcpy(&offset, &shared_buffer[0], 4);
@@ -86,7 +89,7 @@ void entry(void) {
 				detect_fs(*(u32*)buffer);
 				break;
 			default:
-				dprintf("VFS: Unknown %i\n",(int)code);
+				dprintf("VFS: Unknown %i\n", (int)code);
 				break;
 		}
 		yield();

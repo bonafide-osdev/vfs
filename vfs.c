@@ -7,6 +7,7 @@
 #include "string.h"
 #include "extras.h"
 #include "auth.h"
+#include "detectfs.h"
 
 // Passes a request on to the mount point's driver, and returns its answer (non-zero when it worked).
 // path1 starts with its mount point, :name:, which AUTH turns into the driver for sender.
@@ -36,13 +37,20 @@ int vfs_do_request(vfs_fs_request request, thread_num sender, const char *path1,
 		mp[idx - 1] = path1[idx];
 	}
 	mp[idx - 1] = '\0';
+	if (path1[idx] != ':')
+	{
+		return 0;	// (no end to the mount point)
+	}
+	// the driver gets the rest of the path, after the mount point
+	path1 = &path1[idx + 1];
 
 	if (path2 == NULL)
 		path2 = "";
 	len1 = strlen(path1);
 	len2 = strlen(path2);
 
-	handler = get_mp_driver(mp, sender);
+	// the mount point names a drive: its file system handles the request
+	handler = get_fs(get_mp_driver(mp, sender));
 	if (handler.pid != INVALID_PID)
 	{
 		request.handler = handler;
@@ -59,6 +67,7 @@ int vfs_do_request(vfs_fs_request request, thread_num sender, const char *path1,
 		virt_free(paths, len1 + len2 + 2);
 		// the driver's answer (non-zero when it worked), with any data
 		receive_ipc_from(handler, &code, NULL, 0, buffer, request.length);
+		dprintf("vfs_do_request done\n");
 	}
 	else
 	{

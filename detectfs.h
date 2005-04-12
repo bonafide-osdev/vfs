@@ -21,5 +21,6 @@ void add_new_drive(thread_num devprocess, drivereg_request *request);
 void remove_drive(thread_num devprocess, u32 did);
 void detect_fs(u32 did);
 void add_new_fs(thread_num devprocess, const char *name, u8 autodetect);
+thread_num get_fs(thread_num device);
 
 #endif
