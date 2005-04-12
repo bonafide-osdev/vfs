@@ -5,6 +5,7 @@
 #include "uvfs.h"
 #include "malloc.h"
 #include "string.h"
+#include "errno.h"
 #include "extras.h"
 #include "auth.h"
 #include "detectfs.h"
@@ -24,6 +25,7 @@ int vfs_do_request(vfs_fs_request request, thread_num sender, const char *path1,
 	// (a request that can't be sent fails: 0, as a driver's failure does; svn returned 1)
 	if ((path1 && path1[0] != ':') || (path2 && path2[0] != ':') || (!path1))
 	{
+		errno = EINVAL;	// (the VFS's own: the asker sees the 0)
 		return 0;
 	}
 
