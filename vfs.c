@@ -2,7 +2,7 @@
 #include "diag.h"
 #include "locks.h"
 #include "vfs.h"
-#include "uvfs.h"
+#include "vfs/vfs.h"
 #include "malloc.h"
 #include "string.h"
 #include "errno.h"
@@ -76,7 +76,7 @@ int vfs_do_request(vfs_fs_request request, thread_num sender, const char *path1,
 	return code;
 }
 
-int vfs_mkdir(const char *path, thread_num sender)
+int _vfs_mkdir(const char *path, thread_num sender)
 {
 	vfs_fs_request request;
 	request.type = MKDIR;
@@ -85,7 +85,7 @@ int vfs_mkdir(const char *path, thread_num sender)
 	return vfs_do_request(request, sender, path, NULL, NULL);
 }
 
-int vfs_delete(const char *path, thread_num sender)
+int _vfs_delete(const char *path, thread_num sender)
 {
 	vfs_fs_request request;
 	request.type = DELETE;
@@ -94,7 +94,7 @@ int vfs_delete(const char *path, thread_num sender)
 	return vfs_do_request(request, sender, path, NULL, NULL);
 }
 
-int vfs_write(const char *path, thread_num sender, void *data, int offset, int length)
+int _vfs_write(const char *path, thread_num sender, void *data, int offset, int length)
 {
 	vfs_fs_request request;
 	request.type = WRITE;
@@ -103,7 +103,7 @@ int vfs_write(const char *path, thread_num sender, void *data, int offset, int l
 	return vfs_do_request(request, sender, path, NULL, data);
 }
 
-int vfs_read(const char *path, thread_num sender, void *data, int offset, int length)
+int _vfs_read(const char *path, thread_num sender, void *data, int offset, int length)
 {
 	vfs_fs_request request;
 	request.type = READ;
@@ -112,7 +112,7 @@ int vfs_read(const char *path, thread_num sender, void *data, int offset, int le
 	return vfs_do_request(request, sender, path, NULL, data);
 }
 
-int vfs_rename(const char *path, thread_num sender, const char *newpath)
+int _vfs_rename(const char *path, thread_num sender, const char *newpath)
 {
 	vfs_fs_request request;
 	request.type = RENAME;
@@ -121,7 +121,7 @@ int vfs_rename(const char *path, thread_num sender, const char *newpath)
 	return vfs_do_request(request, sender, path, newpath, NULL);
 }
 
-int vfs_list(const char *path, thread_num sender, char *listing, int maxlength)
+int _vfs_list(const char *path, thread_num sender, char *listing, int maxlength)
 {
 	vfs_fs_request request;
 	request.type = LIST;

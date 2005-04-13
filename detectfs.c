@@ -1,6 +1,6 @@
 #include "locks.h"
 #include "vfs.h"
-#include "uvfs.h"
+#include "vfs/vfs.h"
 #include "detectfs.h"
 #include "diag.h"
 #include "string.h"

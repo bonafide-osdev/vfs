@@ -1,7 +1,7 @@
 #include "os.h"
 #include "locks.h"
 #include "vfs.h"
-#include "uvfs.h"
+#include "vfs/vfs.h"
 #include "detectfs.h"
 #include "diag.h"
 #include "console.h"
@@ -21,7 +21,7 @@ void entry(void) {
 
 	set_ipc_name("VFS");
 
-	dprintf("VFS: v%s starting...\n", VERSION);
+	dprintf("VFS: v%s starting...\n", VFS_VERSION);
 
 	dprintf("OK\n");
 	
@@ -39,7 +39,7 @@ void entry(void) {
 					send_ipc(sender, 0, NULL, 0, NULL, 0);
 					break;
 				}
-				code = vfs_read(buffer, sender, shared_buffer, offset, length);
+				code = _vfs_read(buffer, sender, shared_buffer, offset, length);
 				send_ipc(sender, code, NULL, 0, shared_buffer, length);
 				break;
 			case CODE_vfs_write:
@@ -51,31 +51,31 @@ void entry(void) {
 				}
 				// the data goes on from the start of the shared buffer (overlapping: memmove)
 				memmove(shared_buffer, &shared_buffer[8], length);
-				code = vfs_write(buffer, sender, shared_buffer, offset, length);
+				code = _vfs_write(buffer, sender, shared_buffer, offset, length);
 				send_ipc(sender, code, NULL, 0, NULL, 0);
 				break;
 			case CODE_vfs_create:
 				shared_buffer[BUFFER_SIZE - 1] = '\0';	// (the path comes in the shared buffer)
-				code = vfs_write(shared_buffer, sender, NULL, 0, 0);	// (an empty write creates it)
+				code = _vfs_write(shared_buffer, sender, NULL, 0, 0);	// (an empty write creates it)
 				send_ipc(sender, code, NULL, 0, NULL, 0);
 				break;
 			case CODE_vfs_rename:
 				shared_buffer[BUFFER_SIZE - 1] = '\0';	// (the new path must end in it too)
-				code = vfs_rename(buffer, sender, shared_buffer);
+				code = _vfs_rename(buffer, sender, shared_buffer);
 				send_ipc(sender, code, NULL, 0, NULL, 0);
 				break;
 			case CODE_vfs_delete:
 				shared_buffer[BUFFER_SIZE - 1] = '\0';	// (the path comes in the shared buffer)
-				code = vfs_delete(shared_buffer, sender);
+				code = _vfs_delete(shared_buffer, sender);
 				send_ipc(sender, code, NULL, 0, NULL, 0);
 				break;
 			case CODE_vfs_list:
-				code = vfs_list(buffer, sender, shared_buffer, BUFFER_SIZE);
+				code = _vfs_list(buffer, sender, shared_buffer, BUFFER_SIZE);
 				send_ipc(sender, code, NULL, 0, shared_buffer, BUFFER_SIZE);
 				break;
 			case CODE_vfs_mkdir:
 				shared_buffer[BUFFER_SIZE - 1] = '\0';	// (the path comes in the shared buffer)
-				code = vfs_mkdir(shared_buffer, sender);
+				code = _vfs_mkdir(shared_buffer, sender);
 				send_ipc(sender, code, NULL, 0, NULL, 0);
 				break;
 			case CODE_vfs_remove_drive:
