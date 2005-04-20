@@ -15,6 +15,7 @@ struct drive{
 	struct file_system *fs;
 	u32 did;			// device ID
 	u32 readcode, writecode;
+	u8 ownfs;
 };
 
 void add_new_drive(thread_num devprocess, drivereg_request *request);

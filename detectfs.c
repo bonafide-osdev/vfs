@@ -27,6 +27,7 @@ void add_new_drive(thread_num devprocess, drivereg_request *request)
 	drives[numdrives].handler = request->device_handler;
 	drives[numdrives].fs = NULL;	// none found on it yet
 	drives[numdrives].did = request->did;
+	drives[numdrives].ownfs = request->ownfs;
 	numdrives++;
 
 	return;
@@ -104,7 +105,7 @@ void add_new_fs(thread_num devprocess, const char *name, u8 autodetect){
 	
 	if(autodetect){
 		for(int i = 0; i < numdrives; i++){    //check for previously unusable disks
-			if(drives[i].fs == NULL){	// no file system found on it yet
+			if(drives[i].fs == NULL && !drives[i].ownfs){	// no file system found on it yet (and it isn't its own)
 				send_ipc(allfs[numfs].handler, CODE_vfs_detect_fs, NULL, 0, NULL, 0);
 				receive_ipc_from(allfs[numfs].handler, &code, NULL, 0, NULL, 0);
 				if(code == 1){
