@@ -1,0 +1,179 @@
+#include "locks.h"
+#include "vfs/vfs.h"
+#include "diag.h"
+#include "string.h"
+#include "malloc.h"
+#include "devices.h"
+#include "vfs.h"
+
+static struct file_system **allfs; // all the file system handlers we know of
+static struct drive **drives; // all the drives we know of
+static u32 fs_count, drives_count; // how many of each
+
+void setup_devices(void){
+	allfs = NULL; // NULL means it will create it on first add
+	drives = NULL; // NULL means it will create it on first add
+	fs_count = 0; // no fs's
+	drives_count = 0; // no drive's
+}
+
+void add_new_drive(thread_num devprocess, drivereg_request *request)
+{
+	if (devprocess.pid != request->device_handler.pid)
+	{
+		return;
+	}
+
+	dprintf("adding drive (did=0x%x)...\n", (unsigned)request->did);
+
+	// (one more slot: realloc of NULL allocates)
+	struct drive **grown = realloc(drives, sizeof(struct drive *) * (drives_count + 1));
+	if (grown == NULL)
+	{
+		dprintf("no room for another drive\n");
+		return;
+	}
+	drives = grown;
+	struct drive *drive = malloc(sizeof(struct drive));
+	if (drive == NULL)
+	{
+		dprintf("no room for another drive\n");
+		return;
+	}
+	drive->handler = request->device_handler;
+	drive->did = request->did;
+	drive->ownfs = request->ownfs;
+	drive->fs = NULL;	// none found on it yet
+	drive->fs_id = 0;
+	drives[drives_count++] = drive;
+
+	return;
+}
+
+void remove_drive(thread_num devprocess, u32 did)
+{
+	dprintf("removing drive...\n");
+	for (u32 i = 0; i < drives_count; i++)
+	{
+		if (drives[i]->did == did && devprocess.pid == drives[i]->handler.pid)
+		{
+			send_ipc(drives[i]->handler, CODE_vfs_removed, NULL, 0, NULL, 0);
+			if(drives[i]->fs != NULL){
+				send_ipc(drives[i]->fs->handler, CODE_vfs_removed, &drives[i]->fs_id, sizeof(u32), NULL , 0);
+			}
+			free(drives[i]);
+			// (the last drive takes its place; the array keeps its size)
+			drives[i] = drives[--drives_count];
+			return;
+		}
+	}
+}
+
+// The drive a driver registered as did (NULL when there is none)
+static struct drive *find_drive(thread_num devprocess, u32 did)
+{
+	for (u32 j = 0; j < drives_count; j++)
+	{
+		if (drives[j]->did == did && drives[j]->handler.pid == devprocess.pid)
+		{
+			return drives[j];
+		}
+	}
+	return NULL;
+}
+
+// Asks fs whether it can read drive (and if so it handles the drive)
+static bool try_fs(struct file_system *fs, struct drive *drive)
+{
+	u32 code;
+	device_details_t device_details;
+	device_details.handler = drive->handler;
+	device_details.did = drive->did;
+	send_ipc(fs->handler, CODE_vfs_detect_fs, &device_details, sizeof(device_details_t), NULL, 0);
+	receive_ipc_from(fs->handler, &code, NULL, 0, NULL, 0);
+	if (code == 1)
+	{
+		drive->fs = fs;
+		dprintf("FS found: %s\n", fs->name);
+		return true;
+	}
+	return false;
+}
+
+void detect_fs(thread_num devprocess, u32 did)
+{
+	dprintf("detecting FS (did=0x%x)...\n", (unsigned)did);
+
+	struct drive *drive = find_drive(devprocess, did);
+	if (drive == NULL)
+	{
+		// (nothing to ask the file systems to read from)
+		dprintf("VFS: no drive with id %u\n", (unsigned)did);
+		return;
+	}
+
+	for (u32 i = 0; i < fs_count; i++)
+	{
+		if (try_fs(allfs[i], drive))
+		{
+			return;
+		}
+	}
+	
+	dprintf("no suitable fs found!\n");
+	
+	return;
+}
+
+
+void add_new_fs(thread_num fsprocess, const char *name, u8 autodetect)
+{
+	struct file_system **grown = realloc(allfs, sizeof(struct file_system *) * (fs_count + 1));
+	if (grown == NULL)
+	{
+		dprintf("no room for another file system\n");
+		return;
+	}
+	allfs = grown;
+	struct file_system *fs = malloc(sizeof(struct file_system));
+	if (fs == NULL)
+	{
+		dprintf("no room for another file system\n");
+		return;
+	}
+	strncpy(fs->name, name, sizeof(fs->name));
+	fs->name[sizeof(fs->name) - 1] = '\0';
+	fs->handler = fsprocess;
+	allfs[fs_count++] = fs;
+	dprintf("adding file system: %s\n", fs->name);
+
+	if (autodetect)
+	{
+		/* Check for previously unused disks */
+		for (u32 i = 0; i < drives_count; i++)
+		{
+			if (drives[i]->fs == NULL && !drives[i]->ownfs)
+			{
+				try_fs(fs, drives[i]);
+			}
+		}
+	}
+	
+	return;
+}
+
+// The file system handling a driver's drive (INVALID_PID when there is none)
+thread_num get_fs(thread_num device)
+{
+	thread_num fs = { INVALID_PID, INVALID_TID };
+	for (u32 idx = 0; idx < drives_count; idx++)
+	{
+		// (the first of the driver's drives with a file system)
+		if (device.pid == drives[idx]->handler.pid && drives[idx]->fs != NULL)
+		{
+			fs = drives[idx]->fs->handler;
+			break;
+		}
+	}
+	return fs;
+}

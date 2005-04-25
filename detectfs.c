@@ -1,9 +1,3 @@
-#include "locks.h"
-#include "vfs.h"
-#include "vfs/vfs.h"
-#include "detectfs.h"
-#include "diag.h"
-#include "string.h"
 
 static struct file_system allfs[10]; 
 static struct drive drives[10];       //make these linked lists
