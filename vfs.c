@@ -77,3 +77,58 @@ void free_file_id(u32 file_id){
 		return;
 	file_id_bitmap[i] = file_id_bitmap[i] & ~(1u << t); // we could auto-strink this maybe , but not sure how to do it fast yet
 }
+
+// Splits a path, :mp:/rest, into its parts: [0] is the mount point's name
+// (the rest isn't split yet). NULL when it isn't such a path.
+static char **seperate_path(const char *path){
+	char **out;
+	size_t i=1;
+	if(path[0] != ':'){ // not a valid MP
+		return NULL;
+	}
+	while(path[i] != '\0' && path[i] != ':') i++;
+	if(path[i] == '\0' || path[i+1] != '/'){
+		return NULL;
+	}
+	out = malloc(sizeof(char *)*3);
+	if(out == NULL){
+		return NULL;
+	}
+	out[0] = malloc(i);	// (the name between the colons, and a terminator)
+	out[1] = NULL;
+	out[2] = NULL;
+	if(out[0] == NULL){
+		free(out);
+		return NULL;
+	}
+	memcpy(out[0],&path[1],i-1);
+	out[0][i-1] = '\0';
+	dprintf("MP is '%s'\n",out[0]);
+	return out;
+}
+
+// Frees what seperate_path gave
+static void free_path(char **path){
+	for(int i = 0; i < 3; i++){
+		free(path[i]);
+	}
+	free(path);
+}
+
+void open_file(vfs_file_open *vfo, thread_num sender, size_t size){
+	char **path;
+	if(size < sizeof(vfs_file_open) || vfo->name_length >= size - sizeof(vfs_file_open)){
+		// (the name must fit in the buffer)
+		send_ipc(sender,VFS_err_invalid_path,NULL,0,NULL,0);
+		return;
+	}
+	vfo->filename[vfo->name_length] = '\0';
+	dprintf("attempt to open '%s' by 0x%x:0x%x\n",vfo->filename,(unsigned)sender.pid,(unsigned)sender.tid);
+	if((path=seperate_path(vfo->filename)) == NULL){
+		send_ipc(sender,VFS_err_invalid_path,NULL,0,NULL,0);
+		return;
+	}
+	free_path(path);
+	// (nothing more is done yet: answered, so the opener isn't left waiting)
+	send_ipc(sender,VFS_err_no_file,NULL,0,NULL,0);
+}

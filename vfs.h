@@ -29,5 +29,6 @@ void setup_files(void);
 u32 get_file_id(void);
 bool check_file_id(u32 file_id);
 void free_file_id(u32 file_id);
+void open_file(vfs_file_open *vfo, thread_num sender, size_t size);	// size: the request buffer's size
 
 #endif

@@ -7,7 +7,7 @@
 #include "malloc.h"
 #include "string.h"
 
-#define BUFFER_SIZE 1024
+#define BUFFER_SIZE 4096	// 4k (or 1 page)
 
 void entry(void) {
 	u32 code;
@@ -39,8 +39,7 @@ void entry(void) {
 				detect_fs(sender,*(u32*)buffer);
 				break;
 			case VFS_file_open:
-				// (no files can be opened yet; the name came in the request)
-				send_ipc( sender, VFS_err_no_file, NULL, 0, NULL, 0 );
+				open_file((vfs_file_open*)buffer,sender,BUFFER_SIZE);
 				break;
 			default:
 				dprintf("VFS: Unknown %i\n", (int)code);
