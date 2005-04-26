@@ -5,7 +5,6 @@
 #include "vfs/vfs.h"
 #include "malloc.h"
 #include "string.h"
-#include "extras.h"
 #include "auth.h"
 #include "devices.h"
 
