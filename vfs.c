@@ -78,11 +78,22 @@ void free_file_id(u32 file_id){
 	file_id_bitmap[i] = file_id_bitmap[i] & ~(1u << t); // we could auto-strink this maybe , but not sure how to do it fast yet
 }
 
-// Splits a path, :mp:/rest, into its parts: [0] is the mount point's name
-// (the rest isn't split yet). NULL when it isn't such a path.
+// Frees what seperate_path gave
+static void free_path(char **path){
+	for(int i = 0; i < 3; i++){
+		free(path[i]);
+	}
+	free(path);
+}
+
+// Splits a path, :mp:/dir/file, into its parts: [0] the mount point's name,
+// [1] the directory (from its first slash to its last), [2] the file name.
+// NULL when it isn't such a path.
 static char **seperate_path(const char *path){
 	char **out;
 	size_t i=1;
+	size_t l = strlen(path);
+	size_t j = l;
 	if(path[0] != ':'){ // not a valid MP
 		return NULL;
 	}
@@ -94,41 +105,75 @@ static char **seperate_path(const char *path){
 	if(out == NULL){
 		return NULL;
 	}
-	out[0] = malloc(i);	// (the name between the colons, and a terminator)
-	out[1] = NULL;
-	out[2] = NULL;
-	if(out[0] == NULL){
-		free(out);
+	size_t mp_end = i;	// (the second colon)
+	i++;	// (the directory starts at the slash after the mount point)
+	while(path[j] != '/') j--;	// (there is one, at i)
+	j++;
+	out[0] = malloc(mp_end);	// (the name between the colons, and a terminator)
+	out[1] = malloc((j-i)+1);
+	out[2] = malloc((l-j)+1);
+	if(out[0] == NULL || out[1] == NULL || out[2] == NULL){
+		free_path(out);
 		return NULL;
 	}
-	memcpy(out[0],&path[1],i-1);
-	out[0][i-1] = '\0';
-	dprintf("MP is '%s'\n",out[0]);
+	memcpy(out[0],&path[1],mp_end-1);
+	out[0][mp_end-1] = '\0';
+	memcpy(out[2],&path[j],l-j);
+	out[2][l-j] = '\0';
+	memcpy(out[1],&path[i],j-i);
+	out[1][j-i] = '\0';
 	return out;
 }
 
-// Frees what seperate_path gave
-static void free_path(char **path){
-	for(int i = 0; i < 3; i++){
-		free(path[i]);
-	}
-	free(path);
+// Answers an open that failed with code, freeing what it had
+static void open_failed(thread_num sender, u32 code, char **path, user_mp_t *MP){
+	free(MP);
+	free_path(path);
+	send_ipc(sender,code,NULL,0,NULL,0);
 }
 
 void open_file(vfs_file_open *vfo, thread_num sender, size_t size){
 	char **path;
+	vfs_object object;
+	user_mp_t *MP;
+	thread_num fs_handler;
+
 	if(size < sizeof(vfs_file_open) || vfo->name_length >= size - sizeof(vfs_file_open)){
 		// (the name must fit in the buffer)
 		send_ipc(sender,VFS_err_invalid_path,NULL,0,NULL,0);
 		return;
 	}
 	vfo->filename[vfo->name_length] = '\0';
-	dprintf("attempt to open '%s' by 0x%x:0x%x\n",vfo->filename,(unsigned)sender.pid,(unsigned)sender.tid);
 	if((path=seperate_path(vfo->filename)) == NULL){
 		send_ipc(sender,VFS_err_invalid_path,NULL,0,NULL,0);
 		return;
 	}
+	MP = get_mp(path[0],sender);
+	if(MP == NULL || MP->valid != true){
+		open_failed(sender,VFS_err_invalid_mp,path,MP);
+		return;
+	}
+	if((vfo->mode & 2) && !(MP->permissions & 2)){ // cannot write (although they want to)
+		open_failed(sender,VFS_err_no_write,path,MP);
+		return;
+	}
+	if((vfo->mode & 1) && !(MP->permissions & 1)){ // cannot read (although they want to)
+		open_failed(sender,VFS_err_no_read,path,MP);
+		return;
+	}
+	MP->dname[sizeof(MP->dname) - 1] = '\0';
+	fs_handler = getfs(find_ipc_name(MP->dname),MP->device);
+	if(fs_handler.pid == INVALID_PID || fs_handler.tid == INVALID_TID){
+		open_failed(sender,VFS_err_not_mounted,path,MP);
+		return;
+	}
+	free(MP);
 	free_path(path);
-	// (nothing more is done yet: answered, so the opener isn't left waiting)
-	send_ipc(sender,VFS_err_no_file,NULL,0,NULL,0);
+	// (nothing is kept about the file yet)
+	object.vfs_id = get_file_id();
+	object.data = NULL;
+	object.data_offset = 0;
+	object.data_length = 0;
+	object.mode = vfo->mode;
+	send_ipc(sender,VFS_file_open,&object,sizeof(vfs_object),NULL,0);
 }
