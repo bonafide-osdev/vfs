@@ -82,7 +82,8 @@ static struct drive *find_drive(thread_num devprocess, u32 did)
 	return NULL;
 }
 
-// Asks fs whether it can read drive (and if so it handles the drive)
+// Asks fs whether it can read drive (if so it answers non-zero, its id for the
+// drive, and it handles the drive)
 static bool try_fs(struct file_system *fs, struct drive *drive)
 {
 	u32 code;
@@ -91,9 +92,10 @@ static bool try_fs(struct file_system *fs, struct drive *drive)
 	device_details.did = drive->did;
 	send_ipc(fs->handler, CODE_vfs_detect_fs, &device_details, sizeof(device_details_t), NULL, 0);
 	receive_ipc_from(fs->handler, &code, NULL, 0, NULL, 0);
-	if (code == 1)
+	if (code != 0)	// (the file system's id for the drive)
 	{
 		drive->fs = fs;
+		drive->fs_id = code;
 		dprintf("FS found: %s\n", fs->name);
 		return true;
 	}
@@ -162,18 +164,18 @@ void add_new_fs(thread_num fsprocess, const char *name, u8 autodetect)
 	return;
 }
 
-// The file system handling a driver's drive (INVALID_PID when there is none)
-thread_num get_fs(thread_num device)
-{
-	thread_num fs = { INVALID_PID, INVALID_TID };
-	for (u32 idx = 0; idx < drives_count; idx++)
-	{
-		// (the first of the driver's drives with a file system)
-		if (device.pid == drives[idx]->handler.pid && drives[idx]->fs != NULL)
-		{
-			fs = drives[idx]->fs->handler;
-			break;
-		}
+// The thread that handles a drive's files: its file system, or the driver
+// when it is its own (INVALID_PID when there is none)
+thread_num getfs(thread_num driver,u32 did){
+	struct drive *drive = find_drive(driver, did);
+	if(drive == NULL){
+		return (thread_num){INVALID_PID,INVALID_TID};
 	}
-	return fs;
+	if(drive->fs != NULL){
+		return drive->fs->handler;
+	}
+	if(drive->ownfs){
+		return drive->handler;
+	}
+	return (thread_num){INVALID_PID,INVALID_TID};
 }

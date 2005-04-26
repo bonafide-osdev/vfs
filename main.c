@@ -17,7 +17,8 @@ void entry(void) {
 	setup_devices();
 
 	dprintf("VFS: v%s starting...\n", VFS_VERSION);
-
+	setup_files();
+	setup_files();
 	dprintf("OK\n");
 	
 	while(1) {
@@ -36,6 +37,11 @@ void entry(void) {
 				break;
 			case CODE_vfs_detect_fs:
 				detect_fs(sender,*(u32*)buffer);
+				break;
+			case VFS_file_open:
+				// (the name follows; no files can be opened yet)
+				receive_ipc_from(sender, &code, buffer, BUFFER_SIZE, NULL, 0);
+				send_ipc(sender, VFS_err_no_file, NULL , 0 , NULL, 0);
 				break;
 			default:
 				dprintf("VFS: Unknown %i\n", (int)code);
