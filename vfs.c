@@ -181,6 +181,7 @@ void open_file(vfs_file_open *vfo, thread_num sender, size_t size){
 	MP->dname[sizeof(MP->dname) - 1] = '\0';
 	fs_handler = getfs(find_ipc_name(MP->dname),MP->device);
 	if(fs_handler.pid == INVALID_PID || fs_handler.tid == INVALID_TID){
+		dprintf("error with %u on '%s' or its fs_handler\n",(unsigned)MP->device,MP->dname);
 		open_failed(sender,VFS_err_not_mounted,path,MP);
 		return;
 	}
