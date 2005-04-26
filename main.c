@@ -26,16 +26,16 @@ void entry(void) {
 		receive_ipc(&sender, &code, buffer, BUFFER_SIZE, NULL, 0);
 		buffer[BUFFER_SIZE - 1] = '\0';	// (a file system's name must end in the buffer)
 		switch (code) {
-			case CODE_vfs_remove_drive:
+			case VFS_dev_remove_dev:
 				remove_drive(sender, *(u32*)buffer);
 				break;
-			case CODE_vfs_add_drive:
+			case VFS_dev_add_dev:
 				add_new_drive(sender, (drivereg_request*)buffer);
 				break;
-			case CODE_vfs_add_fs:
+			case VFS_dev_add_fs:
 				add_new_fs(sender, buffer, 1);
 				break;
-			case CODE_vfs_detect_fs:
+			case VFS_dev_detect_fs:
 				detect_fs(sender,*(u32*)buffer);
 				break;
 			case VFS_file_open:

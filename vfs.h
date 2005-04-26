@@ -10,7 +10,7 @@ struct internal_file {
 	thread_num *owners; // list of owners (only 1 owner is supported currently)
 	thread_num fs_handler; // saves looking it up everytime
 	mimetype_t mimetype; // mime-type (so users dont need file extentions anymore)
-	vfs_fs_request *pending; // currently running (or pending) file operations
+	vfs_fs_file_request *pending; // currently running (or pending) file operations
 	char *path; // where the file is (also add MP->path for the fs)
 	char *file; // file name
 	void *data; // file data (just a buffer)

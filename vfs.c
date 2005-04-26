@@ -12,6 +12,7 @@
 static u32 *file_id_bitmap; // indicates which file id's are valid and which arent
 static u32 bitmap_length; // how many rows there are in the bitmap (so we dont over run it)
 static struct internal_file **files; // all the files structures
+static u32 files_count; // how many file structs are there ?
 
 void setup_files(void){
 	u32 i;
@@ -26,7 +27,22 @@ void setup_files(void){
 	}
 	bitmap_length = 256;
 	files = NULL; // no files are currently open
-	(void)files;	// (not used yet)
+	files_count = 0; // no files in list
+}
+
+// A new file structure, kept in files (NULL when there is no room)
+static struct internal_file *new_int_file(void){
+	struct internal_file **grown = realloc(files, sizeof(struct internal_file *) * (files_count + 1));
+	if(grown == NULL){
+		return NULL;
+	}
+	files = grown;
+	struct internal_file *file = malloc(sizeof(struct internal_file));
+	if(file == NULL){
+		return NULL;
+	}
+	files[files_count++] = file;
+	return file;
 }
 
 // A free file id, now marked used (INVALID_FILE_ID when there is no room)
@@ -87,7 +103,7 @@ static void free_path(char **path){
 }
 
 // Splits a path, :mp:/dir/file, into its parts: [0] the mount point's name,
-// [1] the directory (from its first slash to its last), [2] the file name.
+// [1] the directory (after its first slash, to its last), [2] the file name.
 // NULL when it isn't such a path.
 static char **seperate_path(const char *path){
 	char **out;
@@ -106,8 +122,8 @@ static char **seperate_path(const char *path){
 		return NULL;
 	}
 	size_t mp_end = i;	// (the second colon)
-	i++;	// (the directory starts at the slash after the mount point)
-	while(path[j] != '/') j--;	// (there is one, at i)
+	i+=2;	// (the directory starts after the slash after the mount point)
+	while(path[j] != '/') j--;	// (there is one, at i - 1)
 	j++;
 	out[0] = malloc(mp_end);	// (the name between the colons, and a terminator)
 	out[1] = malloc((j-i)+1);
@@ -134,7 +150,8 @@ static void open_failed(thread_num sender, u32 code, char **path, user_mp_t *MP)
 
 void open_file(vfs_file_open *vfo, thread_num sender, size_t size){
 	char **path;
-	vfs_object object;
+	char *temp_path;
+	struct internal_file *file;
 	user_mp_t *MP;
 	thread_num fs_handler;
 
@@ -167,13 +184,59 @@ void open_file(vfs_file_open *vfo, thread_num sender, size_t size){
 		open_failed(sender,VFS_err_not_mounted,path,MP);
 		return;
 	}
-	free(MP);
-	free_path(path);
-	// (nothing is kept about the file yet)
-	object.vfs_id = get_file_id();
-	object.data = NULL;
-	object.data_offset = 0;
-	object.data_length = 0;
-	object.mode = vfo->mode;
-	send_ipc(sender,VFS_file_open,&object,sizeof(vfs_object),NULL,0);
+	// the path on the device: the mount point's path, then the directory and file
+	MP->path[sizeof(MP->path) - 1] = '\0';
+	size_t mp_path_length = strlen(MP->path);
+	bool need_slash = mp_path_length == 0 || MP->path[mp_path_length - 1] != '/';
+	size_t temp_length = mp_path_length + (need_slash ? 1 : 0) + strlen(path[1]) + strlen(path[2]);
+	temp_path = malloc(temp_length + 1);
+	file = new_int_file();
+	thread_num *owners = malloc(sizeof(thread_num));
+	vfs_fs_file_request *pending = malloc(sizeof(vfs_fs_file_request));
+	if(temp_path == NULL || file == NULL || owners == NULL || pending == NULL){
+		free(temp_path);
+		free(owners);
+		free(pending);
+		if(file != NULL){
+			files_count--;	// (it was the last added)
+			free(file);
+		}
+		open_failed(sender,VFS_err_no_file,path,MP);
+		return;
+	}
+	strcpy(temp_path,MP->path);
+	if(need_slash){
+		strcat(temp_path,"/");
+	}
+	strcat(temp_path,path[1]);
+	strcat(temp_path,path[2]);
+
+	file->MP = MP;
+	file->owners = owners;
+	file->owners[0] = sender;
+	file->fs_handler = fs_handler;
+	file->mimetype = vfo->mimetype;
+	file->pending = pending;
+	file->path = path[1];	// (the file keeps these two)
+	file->file = path[2];
+	free(path[0]);
+	free(path);
+	file->data = NULL;
+	file->data_start = 0;
+	file->data_length = 0;
+	file->fs_id = 0;
+	file->vfs_id = get_file_id();
+	file->mode = vfo->mode;	
+	file->owners_c = 1;
+	file->operations_c = 1;
+
+	// (the file system is asked to open it; the opener is answered when it has)
+	file->pending[0].type = OPEN;
+	file->pending[0].fs_id = 0; // none assigned yet
+	file->pending[0].vfs_id = file->vfs_id;
+	file->pending[0].offset = 0;
+	file->pending[0].length = temp_length;
+	send_ipc(file->fs_handler,VFS_dev_file_op,&file->pending[0],sizeof(vfs_fs_file_request),NULL,0);
+	send_ipc(file->fs_handler,VFS_dev_file_op,temp_path,temp_length+1,NULL,0);
+	free(temp_path);
 }

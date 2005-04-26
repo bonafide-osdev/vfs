@@ -57,9 +57,9 @@ void remove_drive(thread_num devprocess, u32 did)
 	{
 		if (drives[i]->did == did && devprocess.pid == drives[i]->handler.pid)
 		{
-			send_ipc(drives[i]->handler, CODE_vfs_removed, NULL, 0, NULL, 0);
+			send_ipc(drives[i]->handler, VFS_dev_removed, NULL, 0, NULL, 0);
 			if(drives[i]->fs != NULL){
-				send_ipc(drives[i]->fs->handler, CODE_vfs_removed, &drives[i]->fs_id, sizeof(u32), NULL , 0);
+				send_ipc(drives[i]->fs->handler, VFS_dev_removed, &drives[i]->fs_id, sizeof(u32), NULL , 0);
 			}
 			free(drives[i]);
 			// (the last drive takes its place; the array keeps its size)
@@ -90,7 +90,7 @@ static bool try_fs(struct file_system *fs, struct drive *drive)
 	device_details_t device_details;
 	device_details.handler = drive->handler;
 	device_details.did = drive->did;
-	send_ipc(fs->handler, CODE_vfs_detect_fs, &device_details, sizeof(device_details_t), NULL, 0);
+	send_ipc(fs->handler, VFS_dev_detect_fs, &device_details, sizeof(device_details_t), NULL, 0);
 	receive_ipc_from(fs->handler, &code, NULL, 0, NULL, 0);
 	if (code != 0)	// (the file system's id for the drive)
 	{
