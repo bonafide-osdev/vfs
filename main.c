@@ -39,9 +39,8 @@ void entry(void) {
 				detect_fs(sender,*(u32*)buffer);
 				break;
 			case VFS_file_open:
-				// (the name follows; no files can be opened yet)
-				receive_ipc_from(sender, &code, buffer, BUFFER_SIZE, NULL, 0);
-				send_ipc(sender, VFS_err_no_file, NULL , 0 , NULL, 0);
+				// (no files can be opened yet; the name came in the request)
+				send_ipc( sender, VFS_err_no_file, NULL, 0, NULL, 0 );
 				break;
 			default:
 				dprintf("VFS: Unknown %i\n", (int)code);
