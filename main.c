@@ -41,6 +41,9 @@ void entry(void) {
 			case VFS_file_open:
 				open_file((vfs_file_open*)buffer,sender,BUFFER_SIZE);
 				break;
+			case VFS_dev_file_op:
+				file_op((vfs_fs_file_request*)buffer,sender);
+				break;
 			default:
 				dprintf("VFS: Unknown %i\n", (int)code);
 				break;

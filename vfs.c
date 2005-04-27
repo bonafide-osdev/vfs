@@ -243,3 +243,8 @@ void open_file(vfs_file_open *vfo, thread_num sender, size_t size){
 	send_ipc(file->fs_handler,VFS_dev_file_op,temp_path,temp_length+1,NULL,0);
 	free(temp_path);
 }
+
+// A file system answering a request (maybe)
+void file_op(vfs_fs_file_request* ffr,thread_num sender){ // FS finished a request (maybe)
+	dprintf("(0x%x:0x%x) sent us a ffr (fs_id %u)\n",(unsigned)sender.pid,(unsigned)sender.tid,(unsigned)ffr->fs_id);
+}
