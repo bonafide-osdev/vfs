@@ -236,6 +236,7 @@ void open_file(vfs_file_open *vfo, thread_num sender, size_t size){
 	file->pending[0].fs_id = 0; // none assigned yet
 	file->pending[0].vfs_id = file->vfs_id;
 	file->pending[0].offset = 0;
+	file->pending[0].mimetype = file->mimetype;
 	file->pending[0].length = temp_length;
 	send_ipc(file->fs_handler,VFS_dev_file_op,&file->pending[0],sizeof(vfs_fs_file_request),NULL,0);
 	send_ipc(file->fs_handler,VFS_dev_file_op,temp_path,temp_length+1,NULL,0);
