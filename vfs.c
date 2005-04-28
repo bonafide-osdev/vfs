@@ -253,6 +253,36 @@ void open_file(vfs_file_open *vfo, thread_num sender, size_t size){
 	free(temp_path);
 }
 
+// Asks the file system for part of an open file (the owner is answered when it has)
+void read_file(vfs_file_read *vfr,thread_num sender){
+	struct internal_file *file = find_file(vfr->vfs_id);
+	if(!check_file_id(vfr->vfs_id) || file == NULL){
+		send_ipc(sender,VFS_err_invalid_file_handler,NULL,0,NULL,0);
+		return;
+	}
+	if(file->owners[0].pid != sender.pid){
+		// dont own this file
+		send_ipc(sender,VFS_err_invalid_file_handler,NULL,0,NULL,0);
+		return;
+	}
+	vfs_fs_file_request *pending = realloc(file->pending,sizeof(vfs_fs_file_request) * (file->operations_c + 1));
+	if(pending == NULL){
+		send_ipc(sender,VFS_err_no_file,NULL,0,NULL,0);
+		return;
+	}
+	file->pending = pending;
+	vfs_fs_file_request *request = &file->pending[file->operations_c];
+	request->type = READ;
+	request->fs_id = file->fs_id;
+	request->vfs_id = file->vfs_id;
+	request->mimetype = file->mimetype;
+	request->mode = file->mode;
+	request->length = vfr->data_length;
+	request->offset = vfr->data_offset;
+	send_ipc(file->fs_handler,VFS_dev_file_op,request,sizeof(vfs_fs_file_request),NULL,0);
+	file->operations_c++;
+}
+
 // A file system answering a request (maybe)
 void file_op(vfs_fs_file_request* ffr,thread_num sender){ // FS finished a request (maybe)
 	struct internal_file *file = find_file(ffr->vfs_id);
@@ -276,6 +306,9 @@ void file_op(vfs_fs_file_request* ffr,thread_num sender){ // FS finished a reque
 			vo.data_length = 0;
 			vo.mode = ffr->mode;
 			send_ipc(file->owners[0],VFS_file_open,&vo,sizeof(vfs_object),NULL,0);
+			free(file->pending); // nothing else will be running if it was a pending OPEN
+			file->pending = NULL;
+			file->operations_c = 0;
 			break;
 		default:
 			break;
