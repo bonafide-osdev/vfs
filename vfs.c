@@ -164,8 +164,8 @@ void open_file(vfs_file_open *vfo, thread_num sender, size_t size){
 	user_mp_t *MP;
 	thread_num fs_handler;
 
-	if(size < sizeof(vfs_file_open) || vfo->name_length >= size - sizeof(vfs_file_open)){
-		// (the name must fit in the buffer)
+	if(size < sizeof(vfs_file_open) || vfo->name_length == 0 || vfo->name_length >= size - sizeof(vfs_file_open)){
+		// bounds checking (the name must fit in the buffer)
 		send_ipc(sender,VFS_err_invalid_path,NULL,0,NULL,0);
 		return;
 	}
@@ -256,7 +256,6 @@ void open_file(vfs_file_open *vfo, thread_num sender, size_t size){
 // A file system answering a request (maybe)
 void file_op(vfs_fs_file_request* ffr,thread_num sender){ // FS finished a request (maybe)
 	struct internal_file *file = find_file(ffr->vfs_id);
-	dprintf("incoming ffr from (0x%x:0x%x): type %i, vfs_id %u (%s), fs_id %u\n",(unsigned)sender.pid,(unsigned)sender.tid,(int)ffr->type,(unsigned)ffr->vfs_id,check_file_id(ffr->vfs_id) ? "valid" : "invalid",(unsigned)ffr->fs_id);
 	if(!check_file_id(ffr->vfs_id) || file == NULL){
 		return; // invalid vfs_id (nothing to answer)
 	}
