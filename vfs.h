@@ -26,6 +26,8 @@ struct internal_file {
 #define INVALID_FILE_ID	0xFFFFFFFF	// (get_file_id's answer when it has no room)
 
 void setup_files(void);
+struct internal_file *new_int_file(void);
+struct internal_file *find_file(u32 id);
 u32 get_file_id(void);
 bool check_file_id(u32 file_id);
 void free_file_id(u32 file_id);

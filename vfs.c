@@ -31,7 +31,7 @@ void setup_files(void){
 }
 
 // A new file structure, kept in files (NULL when there is no room)
-static struct internal_file *new_int_file(void){
+struct internal_file *new_int_file(void){
 	struct internal_file **grown = realloc(files, sizeof(struct internal_file *) * (files_count + 1));
 	if(grown == NULL){
 		return NULL;
@@ -44,6 +44,15 @@ static struct internal_file *new_int_file(void){
 	files[files_count++] = file;
 	return file;
 }
+// The open file with VFS id id (NULL when there is none)
+struct internal_file *find_file(u32 id){
+	u32 i=0;
+	while(i < files_count && files[i]->vfs_id != id) i++;
+	if(i < files_count)
+		return files[i];
+	return NULL;
+}
+
 
 // A free file id, now marked used (INVALID_FILE_ID when there is no room)
 u32 get_file_id(void){
@@ -246,5 +255,30 @@ void open_file(vfs_file_open *vfo, thread_num sender, size_t size){
 
 // A file system answering a request (maybe)
 void file_op(vfs_fs_file_request* ffr,thread_num sender){ // FS finished a request (maybe)
-	dprintf("(0x%x:0x%x) sent us a ffr (fs_id %u)\n",(unsigned)sender.pid,(unsigned)sender.tid,(unsigned)ffr->fs_id);
+	struct internal_file *file = find_file(ffr->vfs_id);
+	dprintf("incoming ffr from (0x%x:0x%x): type %i, vfs_id %u (%s), fs_id %u\n",(unsigned)sender.pid,(unsigned)sender.tid,(int)ffr->type,(unsigned)ffr->vfs_id,check_file_id(ffr->vfs_id) ? "valid" : "invalid",(unsigned)ffr->fs_id);
+	if(!check_file_id(ffr->vfs_id) || file == NULL){
+		return; // invalid vfs_id (nothing to answer)
+	}
+	if(file->fs_handler.pid != sender.pid){
+		return; // wrong FS
+	}
+	if(ffr->fs_id == 0){
+		send_ipc(file->owners[0],(u32)ffr->length,NULL,0,NULL,0); // problem with file (the error is in length)
+		return;
+	}
+	switch (ffr->type){
+		case OPEN:;
+			vfs_object vo;
+			file->fs_id = ffr->fs_id;
+			vo.vfs_id = file->vfs_id;
+			vo.data = NULL;
+			vo.data_offset = 0;
+			vo.data_length = 0;
+			vo.mode = ffr->mode;
+			send_ipc(file->owners[0],VFS_file_open,&vo,sizeof(vfs_object),NULL,0);
+			break;
+		default:
+			break;
+	}
 }
