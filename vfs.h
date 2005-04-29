@@ -17,6 +17,7 @@ struct internal_file {
 	u64 data_start; // where does the buffer start in the file
 	u64 data_length; // how much do we have ?
 	u32 fs_id; // fs handlers id for this file
+	u32 fs_dev_id; // fs handlers id for the device
 	u32 vfs_id; // what id we assigned this file ourselfs
 	u8 mode; // RW/RO
 	u8 owners_c; // how many owners

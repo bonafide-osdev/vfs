@@ -23,5 +23,7 @@ void remove_drive(thread_num devprocess, u32 did);
 void detect_fs(thread_num devprocess, u32 did);
 void add_new_fs(thread_num fsprocess, const char *name, u8 autodetect);
 thread_num getfs(thread_num driver,u32 did);
+#define NO_FS_ID	0xFFFFFFFF	// (getfs_id's answer when nothing handles the drive)
+u32 getfs_id(thread_num driver,u32 did);	// the FS's id for the drive (the did when it is its own)
 
 #endif

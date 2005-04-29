@@ -17,9 +17,10 @@ void setup_devices(void){
 	drives_count = 0; // no drive's
 }
 
+// Register a new drive with VFS , MP's map against the data here
 void add_new_drive(thread_num devprocess, drivereg_request *request)
 {
-	if (devprocess.pid != request->device_handler.pid)
+	if (devprocess.pid != request->device_handler.pid) // does the pid match (cant register a handler for someone else)
 	{
 		return;
 	}
@@ -50,6 +51,7 @@ void add_new_drive(thread_num devprocess, drivereg_request *request)
 	return;
 }
 
+// Un-register a drive from VFS
 void remove_drive(thread_num devprocess, u32 did)
 {
 	dprintf("removing drive...\n");
@@ -91,7 +93,7 @@ static bool try_fs(struct file_system *fs, struct drive *drive)
 	device_details.handler = drive->handler;
 	device_details.did = drive->did;
 	send_ipc(fs->handler, VFS_dev_detect_fs, &device_details, sizeof(device_details_t), NULL, 0);
-	receive_ipc_from(fs->handler, &code, NULL, 0, NULL, 0);
+	receive_ipc_from(fs->handler, &code, NULL, 0, NULL, 0); // (this blocks the VFS until the FS answers)
 	if (code != 0)	// (the file system's id for the drive)
 	{
 		drive->fs = fs;
@@ -102,6 +104,7 @@ static bool try_fs(struct file_system *fs, struct drive *drive)
 	return false;
 }
 
+// Request that all FS drivers see if the drive has a matching FS
 void detect_fs(thread_num devprocess, u32 did)
 {
 	dprintf("detecting FS (did=0x%x)...\n", (unsigned)did);
@@ -128,6 +131,8 @@ void detect_fs(thread_num devprocess, u32 did)
 }
 
 
+// Add new fs to the system
+// will auto-prob any existing drives that dont have a FS
 void add_new_fs(thread_num fsprocess, const char *name, u8 autodetect)
 {
 	struct file_system **grown = realloc(allfs, sizeof(struct file_system *) * (fs_count + 1));
@@ -178,4 +183,20 @@ thread_num getfs(thread_num driver,u32 did){
 		return drive->handler;
 	}
 	return (thread_num){INVALID_PID,INVALID_TID};
+}
+
+// The FS's id for a driver's drive: its fs_id, or the did when the driver is
+// its own FS (NO_FS_ID when nothing handles it)
+u32 getfs_id(thread_num driver,u32 did){
+	struct drive *drive = find_drive(driver, did);
+	if(drive == NULL){
+		return NO_FS_ID;
+	}
+	if(drive->fs != NULL){
+		return drive->fs_id;
+	}
+	if(drive->ownfs){
+		return drive->did;
+	}
+	return NO_FS_ID;
 }

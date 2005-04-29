@@ -201,8 +201,10 @@ void open_file(vfs_file_open *vfo, thread_num sender, size_t size){
 		return;
 	}
 	MP->dname[sizeof(MP->dname) - 1] = '\0';
-	fs_handler = getfs(find_ipc_name(MP->dname),MP->device);
-	if(fs_handler.pid == INVALID_PID || fs_handler.tid == INVALID_TID){
+	thread_num driver = find_ipc_name(MP->dname);
+	fs_handler = getfs(driver,MP->device); // find the fs's thread_num
+	u32 fs_id = getfs_id(driver,MP->device); // find the fs's id for this device
+	if(fs_handler.pid == INVALID_PID || fs_handler.tid == INVALID_TID || fs_id == NO_FS_ID){ // else they probably havent been detected yet
 		dprintf("error with %u on '%s' or its fs_handler\n",(unsigned)MP->device,MP->dname);
 		open_failed(sender,VFS_err_not_mounted,path,MP);
 		return;
@@ -237,7 +239,8 @@ void open_file(vfs_file_open *vfo, thread_num sender, size_t size){
 	file->MP = MP;
 	file->owners = owners;
 	file->owners[0] = sender;
-	file->fs_handler = fs_handler;
+	file->fs_handler = fs_handler; // who handles this file ?
+	file->fs_dev_id = fs_id; // what id has the fs assigned to this device ?
 	file->mimetype = vfo->mimetype;
 	file->pending = pending;
 	file->path = path[1];	// (the file keeps these two)
@@ -256,6 +259,7 @@ void open_file(vfs_file_open *vfo, thread_num sender, size_t size){
 	// (the file system is asked to open it; the opener is answered when it has)
 	file->pending[0].type = OPEN;
 	file->pending[0].fs_id = 0; // none assigned yet
+	file->pending[0].fs_dev_id = file->fs_dev_id;
 	file->pending[0].vfs_id = file->vfs_id;
 	file->pending[0].offset = 0;
 	file->pending[0].mimetype = file->mimetype;
@@ -287,6 +291,7 @@ void read_file(vfs_file_read *vfr,thread_num sender){
 	vfs_fs_file_request *request = &file->pending[file->operations_c];
 	request->type = READ;
 	request->fs_id = file->fs_id;
+	request->fs_dev_id = file->fs_dev_id; // FS assigned id (for the device)
 	request->vfs_id = file->vfs_id;
 	request->mimetype = file->mimetype;
 	request->mode = file->mode;
