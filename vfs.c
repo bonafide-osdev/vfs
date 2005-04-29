@@ -54,6 +54,19 @@ struct internal_file *find_file(u32 id){
 }
 
 
+// Forgets the open file with VFS id id (and frees the structure and its id)
+static void remove_file(u32 id){
+	u32 i=0;
+	while(i < files_count && files[i]->vfs_id != id) i++;
+	if(i < files_count){
+		free_file_id(id);
+		free(files[i]);
+		files[i] = files[files_count-1]; // (the last file takes its place)
+		files_count--;
+		// (the list keeps its size: it grows again on the next open)
+	}
+}
+
 // A free file id, now marked used (INVALID_FILE_ID when there is no room)
 u32 get_file_id(void){
 	u32 i=0;
@@ -294,6 +307,15 @@ void file_op(vfs_fs_file_request* ffr,thread_num sender){ // FS finished a reque
 	}
 	if(ffr->fs_id == 0){
 		send_ipc(file->owners[0],(u32)ffr->length,NULL,0,NULL,0); // problem with file (the error is in length)
+		if(ffr->type == OPEN){
+			// error opening file (cleanup the file)
+			free(file->pending); // nothing else will be running if it was a pending OPEN
+			free(file->MP);
+			free(file->path);
+			free(file->file);
+			free(file->owners);
+			remove_file(file->vfs_id);
+		}
 		return;
 	}
 	switch (ffr->type){
