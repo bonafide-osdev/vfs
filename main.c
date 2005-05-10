@@ -8,11 +8,14 @@
 #include "string.h"
 
 #define BUFFER_SIZE 4096	// 4k (or 1 page)
+#define VIRT_SIZE 16	// pages for a file system's shared data: 16 pages should suffice
 
 void entry(void) {
 	u32 code;
+	//u32 length; // how long was the shared data (not working yet)
 	thread_num sender;
 	char *buffer = malloc(BUFFER_SIZE);
+	char *virt_buffer = virt_alloc(VIRT_SIZE * 4096); // allocate a place for incoming shared mem
 	set_ipc_name("VFS");
 	setup_devices();
 
@@ -23,7 +26,7 @@ void entry(void) {
 	
 	while(1) {
 		// handle IPC
-		receive_ipc(&sender, &code, buffer, BUFFER_SIZE, NULL, 0);
+		receive_ipc(&sender, &code, buffer, BUFFER_SIZE, virt_buffer, VIRT_SIZE * 4096);
 		buffer[BUFFER_SIZE - 1] = '\0';	// (a file system's name must end in the buffer)
 		switch (code) {
 			case VFS_dev_remove_dev:
@@ -45,7 +48,7 @@ void entry(void) {
 				read_file((vfs_file_read*)buffer,sender);
 				break;
 			case VFS_dev_file_op:
-				file_op((vfs_fs_file_request*)buffer,sender);
+				file_op((vfs_fs_file_request*)buffer,sender,virt_buffer);
 				break;
 			default:
 				dprintf("VFS: Unknown %i\n", (int)code);

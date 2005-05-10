@@ -302,7 +302,8 @@ void read_file(vfs_file_read *vfr,thread_num sender){
 }
 
 // A file system answering a request (maybe)
-void file_op(vfs_fs_file_request* ffr,thread_num sender){ // FS finished a request (maybe)
+void file_op(vfs_fs_file_request* ffr,thread_num sender,void *virt_buff){ // FS finished a request (maybe)
+	(void)virt_buff; // (read data isn't passed on yet)
 	struct internal_file *file = find_file(ffr->vfs_id);
 	if(!check_file_id(ffr->vfs_id) || file == NULL){
 		return; // invalid vfs_id (nothing to answer)
