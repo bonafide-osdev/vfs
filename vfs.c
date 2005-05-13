@@ -282,6 +282,11 @@ void read_file(vfs_file_read *vfr,thread_num sender){
 		send_ipc(sender,VFS_err_invalid_file_handler,NULL,0,NULL,0);
 		return;
 	}
+	if(vfr->data_length > VIRT_SIZE * 4096){
+		// the answer wouldn't fit in the buffer the FS's data comes to
+		send_ipc(sender,VFS_err_file_data_oor,NULL,0,NULL,0);
+		return;
+	}
 	vfs_fs_file_request *pending = realloc(file->pending,sizeof(vfs_fs_file_request) * (file->operations_c + 1));
 	if(pending == NULL){
 		send_ipc(sender,VFS_err_no_file,NULL,0,NULL,0);
@@ -295,7 +300,7 @@ void read_file(vfs_file_read *vfr,thread_num sender){
 	request->vfs_id = file->vfs_id;
 	request->mimetype = file->mimetype;
 	request->mode = file->mode;
-	request->length = vfr->data_length;
+	request->length = vfr->data_length; // how much data (at most VIRT_SIZE pages)
 	request->offset = vfr->data_offset;
 	send_ipc(file->fs_handler,VFS_dev_file_op,request,sizeof(vfs_fs_file_request),NULL,0);
 	file->operations_c++;
@@ -303,7 +308,6 @@ void read_file(vfs_file_read *vfr,thread_num sender){
 
 // A file system answering a request (maybe)
 void file_op(vfs_fs_file_request* ffr,thread_num sender,void *virt_buff){ // FS finished a request (maybe)
-	(void)virt_buff; // (read data isn't passed on yet)
 	struct internal_file *file = find_file(ffr->vfs_id);
 	if(!check_file_id(ffr->vfs_id) || file == NULL){
 		return; // invalid vfs_id (nothing to answer)
@@ -335,6 +339,40 @@ void file_op(vfs_fs_file_request* ffr,thread_num sender,void *virt_buff){ // FS 
 			vo.mode = ffr->mode;
 			send_ipc(file->owners[0],VFS_file_open,&vo,sizeof(vfs_object),NULL,0);
 			free(file->pending); // nothing else will be running if it was a pending OPEN
+			file->pending = NULL;
+			file->operations_c = 0;
+			break;
+		case READ:; // may not work correctly (some functions are pre-alpha)
+			// hopefully this was the only operation on this file
+			u64 length = ffr->length < file->pending[0].length ? ffr->length : file->pending[0].length;
+			if(file->data != NULL){
+				virt_free(file->data,(size_t)file->data_length);
+				file->data = NULL;
+				file->data_length = 0;
+			}
+			if(length != 0){
+				// the FS's data is in virt_buff: map it into the file's buffer
+				file->data = virt_alloc((size_t)length);
+				if(file->data == NULL || virt_copy((pointer)virt_buff, (pointer)file->data, (size_t)length) != 0){
+					if(file->data != NULL){
+						virt_free(file->data,(size_t)length);
+						file->data = NULL;
+					}
+					send_ipc(file->owners[0],VFS_err_file_data_oor,NULL,0,NULL,0);
+					free(file->pending);
+					file->pending = NULL;
+					file->operations_c = 0;
+					break;
+				}
+			}
+			file->data_length = length; // new length
+			file->data_start = file->pending[0].offset; // new start point
+			vfs_file_read vfr;
+			vfr.vfs_id = file->vfs_id;
+			vfr.data_length = file->data_length;
+			vfr.data_offset = file->data_start;
+			send_ipc(file->owners[0],VFS_file_read,&vfr,sizeof(vfs_file_read),file->data,(size_t)file->data_length);
+			free(file->pending); // assuming only operation running on file
 			file->pending = NULL;
 			file->operations_c = 0;
 			break;

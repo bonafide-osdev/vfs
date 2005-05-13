@@ -8,7 +8,6 @@
 #include "string.h"
 
 #define BUFFER_SIZE 4096	// 4k (or 1 page)
-#define VIRT_SIZE 16	// pages for a file system's shared data: 16 pages should suffice
 
 void entry(void) {
 	u32 code;
