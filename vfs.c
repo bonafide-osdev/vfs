@@ -306,6 +306,38 @@ void read_file(vfs_file_read *vfr,thread_num sender){
 	file->operations_c++;
 }
 
+// Asks the file system for an open file's size (the owner is answered when it
+// has)
+void size_file(vfs_file_size *v_f_s, thread_num sender){
+	struct internal_file *file = find_file(v_f_s->vfs_id);
+	if(!check_file_id(v_f_s->vfs_id) || file == NULL){ // is the file even valid
+		send_ipc(sender,VFS_err_invalid_file_handler,NULL,0,NULL,0); // cant deal with this
+		return;
+	}
+	if(file->owners[0].pid != sender.pid){
+		// dont own this file
+		send_ipc(sender,VFS_err_invalid_file_handler,NULL,0,NULL,0);
+		return;
+	}
+	vfs_fs_file_request *pending = realloc(file->pending,sizeof(vfs_fs_file_request) * (file->operations_c + 1)); // create new request for this file
+	if(pending == NULL){
+		send_ipc(sender,VFS_err_no_file,NULL,0,NULL,0);
+		return;
+	}
+	file->pending = pending;
+	vfs_fs_file_request *request = &file->pending[file->operations_c];
+	request->type = GETFILESZ; // size request
+	request->fs_id = file->fs_id; // FS assigned id
+	request->fs_dev_id = file->fs_dev_id; // FS assigned id (for the device)
+	request->vfs_id = file->vfs_id; // our id
+	request->mimetype = file->mimetype;
+	request->mode = file->mode;
+	request->length = 0;
+	request->offset = 0;
+	send_ipc(file->fs_handler,VFS_dev_file_op,request,sizeof(vfs_fs_file_request),NULL,0); // send the request
+	file->operations_c++;
+}
+
 // A file system answering a request (maybe)
 void file_op(vfs_fs_file_request* ffr,thread_num sender,void *virt_buff){ // FS finished a request (maybe)
 	struct internal_file *file = find_file(ffr->vfs_id);
@@ -372,6 +404,15 @@ void file_op(vfs_fs_file_request* ffr,thread_num sender,void *virt_buff){ // FS 
 			vfr.data_length = file->data_length;
 			vfr.data_offset = file->data_start;
 			send_ipc(file->owners[0],VFS_file_read,&vfr,sizeof(vfs_file_read),file->data,(size_t)file->data_length);
+			free(file->pending); // assuming only operation running on file
+			file->pending = NULL;
+			file->operations_c = 0;
+			break;
+		case GETFILESZ:; // (the size is in length)
+			vfs_file_size v_f_s;
+			v_f_s.file_size = ffr->length;
+			v_f_s.vfs_id = file->vfs_id;
+			send_ipc(file->owners[0],VFS_file_size,&v_f_s,sizeof(vfs_file_size),NULL,0);
 			free(file->pending); // assuming only operation running on file
 			file->pending = NULL;
 			file->operations_c = 0;

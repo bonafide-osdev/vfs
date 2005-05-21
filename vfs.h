@@ -37,5 +37,6 @@ void free_file_id(u32 file_id);
 void file_op(vfs_fs_file_request* ffr,thread_num sender,void *virt_buff);	// a file system answering a request (virt_buff: its shared data)
 void open_file(vfs_file_open *vfo, thread_num sender, size_t size);	// size: the request buffer's size
 void read_file(vfs_file_read *vfr,thread_num sender);
+void size_file(vfs_file_size *v_f_s, thread_num sender);	// asks the file system for an open file's size
 
 #endif

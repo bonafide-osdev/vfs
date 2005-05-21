@@ -46,6 +46,9 @@ void entry(void) {
 			case VFS_file_read:
 				read_file((vfs_file_read*)buffer,sender);
 				break;
+			case VFS_file_size:
+				size_file((vfs_file_size*)buffer,sender);
+				break;
 			case VFS_dev_file_op:
 				file_op((vfs_fs_file_request*)buffer,sender,virt_buffer);
 				break;
