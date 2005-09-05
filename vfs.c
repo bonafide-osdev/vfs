@@ -164,27 +164,27 @@ static char **seperate_path(const char *path){
 }
 
 // Answers an open that failed with code, freeing what it had
-static void open_failed(thread_num sender, u32 code, char **path, user_mp_t *MP){
+static void open_failed(pid_t sender, u32 code, char **path, user_mp_t *MP){
 	free(MP);
 	free_path(path);
-	send_ipc(sender,code,NULL,0,NULL,0);
+	post_ipc(sender,code,NULL,0,NULL,0);
 }
 
-void open_file(vfs_file_open *vfo, thread_num sender, size_t size){
+void open_file(vfs_file_open *vfo, pid_t sender, size_t size){
 	char **path;
 	char *temp_path;
 	struct internal_file *file;
 	user_mp_t *MP;
-	thread_num fs_handler;
+	pid_t fs_handler;
 
 	if(size < sizeof(vfs_file_open) || vfo->name_length == 0 || vfo->name_length >= size - sizeof(vfs_file_open)){
 		// bounds checking (the name must fit in the buffer)
-		send_ipc(sender,VFS_err_invalid_path,NULL,0,NULL,0);
+		post_ipc(sender,VFS_err_invalid_path,NULL,0,NULL,0);
 		return;
 	}
 	vfo->filename[vfo->name_length] = '\0';
 	if((path=seperate_path(vfo->filename)) == NULL){
-		send_ipc(sender,VFS_err_invalid_path,NULL,0,NULL,0);
+		post_ipc(sender,VFS_err_invalid_path,NULL,0,NULL,0);
 		return;
 	}
 	MP = get_mp(path[0],sender);
@@ -201,10 +201,10 @@ void open_file(vfs_file_open *vfo, thread_num sender, size_t size){
 		return;
 	}
 	MP->dname[sizeof(MP->dname) - 1] = '\0';
-	thread_num driver = find_ipc_name(MP->dname);
-	fs_handler = getfs(driver,MP->device); // find the fs's thread_num
+	pid_t driver = find_ipc_name(MP->dname);
+	fs_handler = getfs(driver,MP->device); // find the fs's process
 	u32 fs_id = getfs_id(driver,MP->device); // find the fs's id for this device
-	if(fs_handler.pid == INVALID_PID || fs_handler.tid == INVALID_TID || fs_id == NO_FS_ID){ // else they probably havent been detected yet
+	if(fs_handler == INVALID_PID || fs_id == NO_FS_ID){ // else they probably havent been detected yet
 		dprintf("error with %u on '%s' or its fs_handler\n",(unsigned)MP->device,MP->dname);
 		open_failed(sender,VFS_err_not_mounted,path,MP);
 		return;
@@ -216,7 +216,7 @@ void open_file(vfs_file_open *vfo, thread_num sender, size_t size){
 	size_t temp_length = mp_path_length + (need_slash ? 1 : 0) + strlen(path[1]) + strlen(path[2]);
 	temp_path = malloc(temp_length + 1);
 	file = new_int_file();
-	thread_num *owners = malloc(sizeof(thread_num));
+	pid_t *owners = malloc(sizeof(pid_t));
 	vfs_fs_file_request *pending = malloc(sizeof(vfs_fs_file_request));
 	if(temp_path == NULL || file == NULL || owners == NULL || pending == NULL){
 		free(temp_path);
@@ -265,31 +265,31 @@ void open_file(vfs_file_open *vfo, thread_num sender, size_t size){
 	file->pending[0].mimetype = file->mimetype;
 	file->pending[0].length = temp_length;
 	file->pending[0].mode = file->mode;
-	send_ipc(file->fs_handler,VFS_dev_file_op,&file->pending[0],sizeof(vfs_fs_file_request),NULL,0);
-	send_ipc(file->fs_handler,VFS_dev_file_op,temp_path,temp_length+1,NULL,0);
+	post_ipc(file->fs_handler,VFS_dev_file_op,&file->pending[0],sizeof(vfs_fs_file_request),NULL,0);
+	post_ipc(file->fs_handler,VFS_dev_file_op,temp_path,temp_length+1,NULL,0);
 	free(temp_path);
 }
 
 // Asks the file system for part of an open file (the owner is answered when it has)
-void read_file(vfs_file_read *vfr,thread_num sender){
+void read_file(vfs_file_read *vfr,pid_t sender){
 	struct internal_file *file = find_file(vfr->vfs_id);
 	if(!check_file_id(vfr->vfs_id) || file == NULL){
-		send_ipc(sender,VFS_err_invalid_file_handler,NULL,0,NULL,0);
+		post_ipc(sender,VFS_err_invalid_file_handler,NULL,0,NULL,0);
 		return;
 	}
-	if(file->owners[0].pid != sender.pid){
+	if(file->owners[0] != sender){
 		// dont own this file
-		send_ipc(sender,VFS_err_invalid_file_handler,NULL,0,NULL,0);
+		post_ipc(sender,VFS_err_invalid_file_handler,NULL,0,NULL,0);
 		return;
 	}
 	if(vfr->data_length > VIRT_SIZE * 4096){
 		// the answer wouldn't fit in the buffer the FS's data comes to
-		send_ipc(sender,VFS_err_file_data_oor,NULL,0,NULL,0);
+		post_ipc(sender,VFS_err_file_data_oor,NULL,0,NULL,0);
 		return;
 	}
 	vfs_fs_file_request *pending = realloc(file->pending,sizeof(vfs_fs_file_request) * (file->operations_c + 1));
 	if(pending == NULL){
-		send_ipc(sender,VFS_err_no_file,NULL,0,NULL,0);
+		post_ipc(sender,VFS_err_no_file,NULL,0,NULL,0);
 		return;
 	}
 	file->pending = pending;
@@ -302,26 +302,26 @@ void read_file(vfs_file_read *vfr,thread_num sender){
 	request->mode = file->mode;
 	request->length = vfr->data_length; // how much data (at most VIRT_SIZE pages)
 	request->offset = vfr->data_offset;
-	send_ipc(file->fs_handler,VFS_dev_file_op,request,sizeof(vfs_fs_file_request),NULL,0);
+	post_ipc(file->fs_handler,VFS_dev_file_op,request,sizeof(vfs_fs_file_request),NULL,0);
 	file->operations_c++;
 }
 
 // Asks the file system for an open file's size (the owner is answered when it
 // has)
-void size_file(vfs_file_size *v_f_s, thread_num sender){
+void size_file(vfs_file_size *v_f_s, pid_t sender){
 	struct internal_file *file = find_file(v_f_s->vfs_id);
 	if(!check_file_id(v_f_s->vfs_id) || file == NULL){ // is the file even valid
-		send_ipc(sender,VFS_err_invalid_file_handler,NULL,0,NULL,0); // cant deal with this
+		post_ipc(sender,VFS_err_invalid_file_handler,NULL,0,NULL,0); // cant deal with this
 		return;
 	}
-	if(file->owners[0].pid != sender.pid){
+	if(file->owners[0] != sender){
 		// dont own this file
-		send_ipc(sender,VFS_err_invalid_file_handler,NULL,0,NULL,0);
+		post_ipc(sender,VFS_err_invalid_file_handler,NULL,0,NULL,0);
 		return;
 	}
 	vfs_fs_file_request *pending = realloc(file->pending,sizeof(vfs_fs_file_request) * (file->operations_c + 1)); // create new request for this file
 	if(pending == NULL){
-		send_ipc(sender,VFS_err_no_file,NULL,0,NULL,0);
+		post_ipc(sender,VFS_err_no_file,NULL,0,NULL,0);
 		return;
 	}
 	file->pending = pending;
@@ -334,21 +334,21 @@ void size_file(vfs_file_size *v_f_s, thread_num sender){
 	request->mode = file->mode;
 	request->length = 0;
 	request->offset = 0;
-	send_ipc(file->fs_handler,VFS_dev_file_op,request,sizeof(vfs_fs_file_request),NULL,0); // send the request
+	post_ipc(file->fs_handler,VFS_dev_file_op,request,sizeof(vfs_fs_file_request),NULL,0); // send the request
 	file->operations_c++;
 }
 
 // A file system answering a request (maybe)
-void file_op(vfs_fs_file_request* ffr,thread_num sender,void *virt_buff){ // FS finished a request (maybe)
+void file_op(vfs_fs_file_request* ffr,pid_t sender,void *virt_buff){ // FS finished a request (maybe)
 	struct internal_file *file = find_file(ffr->vfs_id);
 	if(!check_file_id(ffr->vfs_id) || file == NULL){
 		return; // invalid vfs_id (nothing to answer)
 	}
-	if(file->fs_handler.pid != sender.pid){
+	if(file->fs_handler != sender){
 		return; // wrong FS
 	}
 	if(ffr->fs_id == 0){
-		send_ipc(file->owners[0],(u32)ffr->length,NULL,0,NULL,0); // problem with file (the error is in length)
+		post_ipc(file->owners[0],(u32)ffr->length,NULL,0,NULL,0); // problem with file (the error is in length)
 		if(ffr->type == OPEN){
 			// error opening file (cleanup the file)
 			free(file->pending); // nothing else will be running if it was a pending OPEN
@@ -369,7 +369,7 @@ void file_op(vfs_fs_file_request* ffr,thread_num sender,void *virt_buff){ // FS 
 			vo.data_offset = 0;
 			vo.data_length = 0;
 			vo.mode = ffr->mode;
-			send_ipc(file->owners[0],VFS_file_open,&vo,sizeof(vfs_object),NULL,0);
+			post_ipc(file->owners[0],VFS_file_open,&vo,sizeof(vfs_object),NULL,0);
 			free(file->pending); // nothing else will be running if it was a pending OPEN
 			file->pending = NULL;
 			file->operations_c = 0;
@@ -390,7 +390,7 @@ void file_op(vfs_fs_file_request* ffr,thread_num sender,void *virt_buff){ // FS 
 						virt_free(file->data,(size_t)length);
 						file->data = NULL;
 					}
-					send_ipc(file->owners[0],VFS_err_file_data_oor,NULL,0,NULL,0);
+					post_ipc(file->owners[0],VFS_err_file_data_oor,NULL,0,NULL,0);
 					free(file->pending);
 					file->pending = NULL;
 					file->operations_c = 0;
@@ -403,7 +403,7 @@ void file_op(vfs_fs_file_request* ffr,thread_num sender,void *virt_buff){ // FS 
 			vfr.vfs_id = file->vfs_id;
 			vfr.data_length = file->data_length;
 			vfr.data_offset = file->data_start;
-			send_ipc(file->owners[0],VFS_file_read,&vfr,sizeof(vfs_file_read),file->data,(size_t)file->data_length);
+			post_ipc(file->owners[0],VFS_file_read,&vfr,sizeof(vfs_file_read),file->data,(size_t)file->data_length);
 			free(file->pending); // assuming only operation running on file
 			file->pending = NULL;
 			file->operations_c = 0;
@@ -412,7 +412,7 @@ void file_op(vfs_fs_file_request* ffr,thread_num sender,void *virt_buff){ // FS 
 			vfs_file_size v_f_s;
 			v_f_s.file_size = ffr->length;
 			v_f_s.vfs_id = file->vfs_id;
-			send_ipc(file->owners[0],VFS_file_size,&v_f_s,sizeof(vfs_file_size),NULL,0);
+			post_ipc(file->owners[0],VFS_file_size,&v_f_s,sizeof(vfs_file_size),NULL,0);
 			free(file->pending); // assuming only operation running on file
 			file->pending = NULL;
 			file->operations_c = 0;

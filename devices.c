@@ -18,9 +18,9 @@ void setup_devices(void){
 }
 
 // Register a new drive with VFS , MP's map against the data here
-void add_new_drive(thread_num devprocess, drivereg_request *request)
+void add_new_drive(pid_t devprocess, drivereg_request *request)
 {
-	if (devprocess.pid != request->device_handler.pid) // does the pid match (cant register a handler for someone else)
+	if (devprocess != request->device_handler) // does the pid match (cant register a handler for someone else)
 	{
 		return;
 	}
@@ -52,16 +52,16 @@ void add_new_drive(thread_num devprocess, drivereg_request *request)
 }
 
 // Un-register a drive from VFS
-void remove_drive(thread_num devprocess, u32 did)
+void remove_drive(pid_t devprocess, u32 did)
 {
 	dprintf("removing drive...\n");
 	for (u32 i = 0; i < drives_count; i++)
 	{
-		if (drives[i]->did == did && devprocess.pid == drives[i]->handler.pid)
+		if (drives[i]->did == did && devprocess == drives[i]->handler)
 		{
-			send_ipc(drives[i]->handler, VFS_dev_removed, NULL, 0, NULL, 0);
+			post_ipc(drives[i]->handler, VFS_dev_removed, NULL, 0, NULL, 0);
 			if(drives[i]->fs != NULL){
-				send_ipc(drives[i]->fs->handler, VFS_dev_removed, &drives[i]->fs_id, sizeof(u32), NULL , 0);
+				post_ipc(drives[i]->fs->handler, VFS_dev_removed, &drives[i]->fs_id, sizeof(u32), NULL , 0);
 			}
 			free(drives[i]);
 			// (the last drive takes its place; the array keeps its size)
@@ -72,11 +72,11 @@ void remove_drive(thread_num devprocess, u32 did)
 }
 
 // The drive a driver registered as did (NULL when there is none)
-static struct drive *find_drive(thread_num devprocess, u32 did)
+static struct drive *find_drive(pid_t devprocess, u32 did)
 {
 	for (u32 j = 0; j < drives_count; j++)
 	{
-		if (drives[j]->did == did && drives[j]->handler.pid == devprocess.pid)
+		if (drives[j]->did == did && drives[j]->handler == devprocess)
 		{
 			return drives[j];
 		}
@@ -88,16 +88,17 @@ static struct drive *find_drive(thread_num devprocess, u32 did)
 // drive, and it handles the drive)
 static bool try_fs(struct file_system *fs, struct drive *drive)
 {
-	u32 code;
 	device_details_t device_details;
 	device_details.handler = drive->handler;
 	device_details.did = drive->did;
-	send_ipc(fs->handler, VFS_dev_detect_fs, &device_details, sizeof(device_details_t), NULL, 0);
-	receive_ipc_from(fs->handler, &code, NULL, 0, NULL, 0); // (this blocks the VFS until the FS answers)
-	if (code != 0)	// (the file system's id for the drive)
+	struct ipc_mesg ipc_out = { .to = fs->handler, .message = VFS_dev_detect_fs,
+		.copy_data = &device_details, .copy_length = sizeof(device_details_t) };
+	struct ipc_mesg ipc_in = { .message = 0 };
+	send_ipc(&ipc_out, &ipc_in); // (this blocks the VFS until the FS answers)
+	if (ipc_in.message != 0)	// (the file system's id for the drive)
 	{
 		drive->fs = fs;
-		drive->fs_id = code;
+		drive->fs_id = ipc_in.message;
 		dprintf("FS found: %s\n", fs->name);
 		return true;
 	}
@@ -105,7 +106,7 @@ static bool try_fs(struct file_system *fs, struct drive *drive)
 }
 
 // Request that all FS drivers see if the drive has a matching FS
-void detect_fs(thread_num devprocess, u32 did)
+void detect_fs(pid_t devprocess, u32 did)
 {
 	dprintf("detecting FS (did=0x%x)...\n", (unsigned)did);
 
@@ -133,7 +134,7 @@ void detect_fs(thread_num devprocess, u32 did)
 
 // Add new fs to the system
 // will auto-prob any existing drives that dont have a FS
-void add_new_fs(thread_num fsprocess, const char *name, u8 autodetect)
+void add_new_fs(pid_t fsprocess, const char *name, u8 autodetect)
 {
 	struct file_system **grown = realloc(allfs, sizeof(struct file_system *) * (fs_count + 1));
 	if (grown == NULL)
@@ -169,12 +170,12 @@ void add_new_fs(thread_num fsprocess, const char *name, u8 autodetect)
 	return;
 }
 
-// The thread that handles a drive's files: its file system, or the driver
+// The process that handles a drive's files: its file system, or the driver
 // when it is its own (INVALID_PID when there is none)
-thread_num getfs(thread_num driver,u32 did){
+pid_t getfs(pid_t driver,u32 did){
 	struct drive *drive = find_drive(driver, did);
 	if(drive == NULL){
-		return (thread_num){INVALID_PID,INVALID_TID};
+		return INVALID_PID;
 	}
 	if(drive->fs != NULL){
 		return drive->fs->handler;
@@ -182,12 +183,12 @@ thread_num getfs(thread_num driver,u32 did){
 	if(drive->ownfs){
 		return drive->handler;
 	}
-	return (thread_num){INVALID_PID,INVALID_TID};
+	return INVALID_PID;
 }
 
 // The FS's id for a driver's drive: its fs_id, or the did when the driver is
 // its own FS (NO_FS_ID when nothing handles it)
-u32 getfs_id(thread_num driver,u32 did){
+u32 getfs_id(pid_t driver,u32 did){
 	struct drive *drive = find_drive(driver, did);
 	if(drive == NULL){
 		return NO_FS_ID;
