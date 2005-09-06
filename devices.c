@@ -20,11 +20,6 @@ void setup_devices(void){
 // Register a new drive with VFS , MP's map against the data here
 void add_new_drive(pid_t devprocess, drivereg_request *request)
 {
-	if (devprocess != request->device_handler) // does the pid match (cant register a handler for someone else)
-	{
-		return;
-	}
-
 	dprintf("adding drive (did=0x%x)...\n", (unsigned)request->did);
 
 	// (one more slot: realloc of NULL allocates)
@@ -41,7 +36,7 @@ void add_new_drive(pid_t devprocess, drivereg_request *request)
 		dprintf("no room for another drive\n");
 		return;
 	}
-	drive->handler = request->device_handler;
+	drive->handler = devprocess;	// (a process can only register its own)
 	drive->did = request->did;
 	drive->ownfs = request->ownfs;
 	drive->fs = NULL;	// none found on it yet
