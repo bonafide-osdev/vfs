@@ -16,9 +16,9 @@
 
 #include "vfs_structs.h"
 
-void entry(void){
+int main(void){
 	if(!init_structs()){
-		return;
+		return 1;
 	}
 	debug_printf("VFS: started\n");
 
