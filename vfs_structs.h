@@ -6,8 +6,8 @@
 #ifndef vfs_structs_h
 #define vfs_structs_h
 
-#include "os/types.h"
-#include "os/cap.h"
+#include "sys/types.h"
+#include "sys/cap.h"
 
 // a disk driver
 struct driver {

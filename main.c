@@ -11,7 +11,7 @@
 // supply files from disk to applications on request
 // automatically mount disks as they are connected (or an FS drivers becomes available)
 
-#include "os/os.h"
+#include "sys/os.h"
 #include "extra/diag.h"
 
 #include "vfs_structs.h"
