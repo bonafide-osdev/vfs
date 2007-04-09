@@ -15,7 +15,7 @@ struct v_system *v_system;
 bool init_structs(void){
 	v_system = malloc(sizeof(struct v_system));
 	if(v_system == NULL){
-		debug_printf("VFS: v_system failed\n");
+		printf("VFS: v_system failed\n");
 		return false;
 	}
 	memset(v_system, 0, sizeof(struct v_system)); // (nothing in it)

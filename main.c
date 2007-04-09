@@ -20,7 +20,7 @@ int main(void){
 	if(!init_structs()){
 		return 1;
 	}
-	debug_printf("VFS: started\n");
+	printf("VFS: started\n");
 
 	while(1){
 		yield(); // (there's nothing to do yet)
