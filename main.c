@@ -23,6 +23,11 @@ int main(void){
 	printf("VFS: started\n");
 
 	while(1){
-		yield(); // (there's nothing to do yet)
+		// (there's nothing to do yet)
+		cap_id from = { CAP_ALL };
+		char message;
+		if(ipc_recv(&from, &message, sizeof(message), NULL, 0, true) == 0){
+			yield();
+		}
 	}
 }
