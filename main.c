@@ -17,7 +17,9 @@
 #include "vfs_structs.h"
 
 int main(void){
+	set_description("VFS");
 	if(!init_structs()){
+		printf("VFS: thanks, but i like running where i actually work\n");
 		return 1;
 	}
 	printf("VFS: started\n");
