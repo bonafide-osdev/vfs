@@ -1,5 +1,5 @@
 MODULE_NAME = vfs
-C_CODE = main.c debug.c disk.c
+C_CODE = main.c debug.c disk.c fs.c
 ASM_CODE =
 CLEAN =
 ALL_TARGETS =

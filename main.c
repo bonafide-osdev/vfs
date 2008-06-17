@@ -11,6 +11,7 @@
 // supply files from disk to applications on request
 // automatically mount disks as they are connected (or an FS driver becomes available)
 
+#include "string.h"
 #include "sys/os.h"
 #include "extra/diag.h"
 #include "auth/auth.h"
@@ -23,21 +24,34 @@ union packet {
 	vfs_packet header; // (devmgr's is the same)
 	devmgr_find_class found;
 	vfs_disk_register disk;
-	char data[4096];
+	vfs_disk_read_reply read;
+	vfs_fs_register fs;
+	vfs_fs_is_disk is_disk;
+	char data[sizeof(vfs_disk_read_reply) + VFS_DISK_READ_MAX];
 };
 
 static void handle_message(cap_id from, const union packet *p, size_t size, cap_id cap){
 	if(from.id == devmgr_get_cap().id){
 		if(size == sizeof(p->found) && p->header.type == DEVMGR_ENGINE_FIND_CLASS && cap.id != 0){
+			bool fs = (strncmp(p->found.classname, "FS", sizeof(p->found.classname)) == 0);
 			// The driver knows, and will say what it has. There could be more
-			debug_print("found a STORAGE driver, cap = 0x%x\n", (unsigned)cap.id);
-			if(!devmgr_want_class("STORAGE")){
+			debug_print("found a%s driver, cap = 0x%x\n", fs ? "n FS" : " STORAGE", (unsigned)cap.id);
+			if(!devmgr_want_class(fs ? "FS" : "STORAGE")){
 				debug_print("couldn't talk to devmgr\n");
 			}
 			return;
 		}
 	}else if(size == sizeof(p->disk) && p->header.type == VFS_DISK_REGISTER){
 		disk_register(from, &p->disk);
+		return;
+	}else if(size >= sizeof(p->read) && p->header.type == VFS_DISK_READ){
+		disk_read_reply(from, &p->read, size);
+		return;
+	}else if(size == sizeof(p->fs) && p->header.type == VFS_FS_REGISTER){
+		fs_register(from, &p->fs);
+		return;
+	}else if(size == sizeof(p->is_disk) && p->header.type == VFS_FS_IS_DISK){
+		fs_is_disk(from, &p->is_disk);
 		return;
 	}
 	debug_print("unknown request 0x%x (%u bytes)\n", (unsigned)p->header.type, (unsigned)size);
@@ -50,7 +64,7 @@ int main(void){
 		return 1;
 	}
 	debug_init();
-	if(!devmgr_want_class("STORAGE")){
+	if(!devmgr_want_class("STORAGE") || !devmgr_want_class("FS")){
 		debug_print("couldn't ask for drivers\n");
 	}
 	printf("VFS: started\n");
@@ -63,6 +77,7 @@ int main(void){
 		}else if(size == 0){
 			if(from.id != CAP_ALL){
 				disk_driver_gone(from);
+				fs_driver_gone(from);
 			}
 			yield(); // (NPM's doesn't wait)
 		}

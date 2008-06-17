@@ -9,6 +9,14 @@
 #include "sys/types.h"
 #include "sys/cap.h"
 
+typedef struct file_system_s {
+	struct file_system_s *next;
+	cap_id driver; // how to talk to the driver
+	bool write; // can we write with it ?
+	bool read; // can we read with it ? (kinda useless without this)
+	bool disk; // data is stored on a disk
+} file_system;
+
 typedef struct storage_device_s {
 	struct storage_device_s *next;
 	cap_id driver; // how to talk to the driver
@@ -18,6 +26,7 @@ typedef struct storage_device_s {
 	u32 block_size; // of how big ? (in Bytes)
 	bool writable; // can we write to it ?
 	bool readable; // can we read it ? (kinda useless without this)
+	file_system *fs; // which FS driver has it (NULL: none)
 } storage_device;
 
 #endif
