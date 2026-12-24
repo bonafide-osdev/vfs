@@ -92,6 +92,7 @@ void disk_add_partition(const storage_device *whole, u64 first, u64 count){
 	storage_device *sd = add(&(storage_device){
 		.driver = whole->driver,
 		.localid = whole->localid,
+		.whole = whole->id,
 		.first = first,
 		.block_count = count,
 		.block_size = whole->block_size,

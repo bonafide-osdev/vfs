@@ -16,6 +16,7 @@ typedef struct file_system_s {
 	bool read; // can we read with it ? (kinda useless without this)
 	bool disk; // data is stored on a disk
 	char name[16]; // (if it isn't) what paths call it
+	char type[16]; // what sort it is
 } file_system;
 
 typedef enum {
@@ -30,7 +31,8 @@ typedef struct storage_device_s {
 	cap_id driver; // how to talk to the driver
 	u32 localid; // the driver's id for it
 	u32 id; // and ours
-	u64 first; // the driver's number for the first block (0: it isn't a partition)
+	u32 whole; // our id for the disk that it's a partition of (0: it isn't one)
+	u64 first; // the driver's number for the first block
 	u64 block_count; // how many blocks
 	u32 block_size; // of how big ? (in Bytes)
 	bool writable; // can we write to it ?

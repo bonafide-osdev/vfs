@@ -6,6 +6,7 @@
 // Programs' files. Each request goes to the driver of the disk that it's on. If it doesn't
 // say which that is, it goes to each of them until one has the file
 
+#include "stdio.h"
 #include "stdlib.h"
 #include "string.h"
 #include "sys/os.h"
@@ -164,6 +165,45 @@ void file_ask(cap_id from, const vfs_file_ask *vfa, size_t size){
 	}
 	*last = f;
 	send_requests();
+}
+
+void mounts_ask(cap_id from, const vfs_file_ask *vfa){
+	static union {
+		vfs_file_answer answer;
+		char data[sizeof(vfs_file_answer) + VFS_FILE_READ_MAX];
+	} r;
+	const u32 max = ((vfa->count < VFS_FILE_READ_MAX) ? vfa->count : VFS_FILE_READ_MAX) / sizeof(vfs_mount);
+	u32 count = 0;
+	u64 skip = vfa->offset;
+	for(const storage_device *sd = next_disk(NULL); sd != NULL && count < max; sd = next_disk(sd)){
+		if(skip > 0){
+			skip--;
+			continue;
+		}
+		vfs_mount m = {
+			.size = sd->block_count * sd->block_size,
+			.disk = sd->id,
+			.whole = sd->whole,
+			.writable = sd->fs->write,
+		};
+		if(sd->fs->disk){
+			snprintf(m.name, sizeof(m.name), "%u", (unsigned)sd->id);
+		}else{
+			memcpy(m.name, sd->fs->name, sizeof(m.name));
+		}
+		memcpy(m.type, sd->fs->type, sizeof(m.type));
+		memcpy(&r.answer.data[count++ * sizeof(m)], &m, sizeof(m));
+	}
+	const size_t length = count * sizeof(vfs_mount);
+	r.answer = (vfs_file_answer){
+		.header = { VFS_MOUNTS, sizeof(vfs_file_answer) - sizeof(vfs_packet) + length },
+		.uid = vfa->uid,
+		.status = vfs_file_ok,
+		.count = length,
+	};
+	if(!ipc_reply(from, &r, sizeof(vfs_file_answer) + length, NULL, 0)){
+		debug_print("couldn't answer a program\n");
+	}
 }
 
 // That disk doesn't have it. Is there another to ask ?

@@ -46,6 +46,7 @@ void partitions_read_reply(storage_device *sd, const void *data); // (NULL: it c
 
 // from file.c
 void file_ask(cap_id from, const vfs_file_ask *vfa, size_t size); // a program wants to read or write a file
+void mounts_ask(cap_id from, const vfs_file_ask *vfa); // or to know which file systems there are
 void file_answered(cap_id driver, vfs_file_answer *answer, size_t size); // what the FS driver said
 void file_program_gone(cap_id program); // it doesn't want them any more
 void file_fs_gone(const file_system *fs); // it can't answer now

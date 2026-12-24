@@ -44,6 +44,7 @@ void fs_register(cap_id driver, const vfs_fs_register *vfr){
 		.disk = vfr->disk,
 	};
 	memcpy(fs->name, vfr->name, sizeof(fs->name) - 1); // (there's a 0 at the end)
+	memcpy(fs->type, vfr->type, sizeof(fs->type) - 1);
 	file_systems = fs;
 	debug_print("new fs driver on cap 0x%x, %s read, %s write\n", (unsigned)driver.id,
 		fs->read ? "supports" : "does not support", fs->write ? "supports" : "does not support");

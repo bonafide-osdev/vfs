@@ -32,6 +32,11 @@ union packet {
 	char data[sizeof(vfs_file_ask) + VFS_FILE_READ_MAX]; // (the biggest)
 };
 
+// Something about a file, for the FS driver that has it
+static bool is_file_type(u32 type){
+	return type == VFS_FILE_READ || type == VFS_FILE_WRITE || type == VFS_FILE_LIST;
+}
+
 static void handle_message(cap_id from, union packet *p, size_t size, cap_id cap){
 	if(from.id == devmgr_get_cap().id){
 		if(size == sizeof(p->found) && p->header.type == DEVMGR_ENGINE_FIND_CLASS && cap.id != 0){
@@ -55,15 +60,18 @@ static void handle_message(cap_id from, union packet *p, size_t size, cap_id cap
 	}else if(size == sizeof(p->is_disk) && p->header.type == VFS_FS_IS_DISK){
 		fs_is_disk(from, &p->is_disk);
 		return;
-	}else if((p->header.type == VFS_FILE_READ || p->header.type == VFS_FILE_WRITE) && fs_is_driver(from)){
-		const bool read = (p->header.type == VFS_FILE_READ);
-		if(size >= sizeof(p->file_answer) && size - sizeof(p->file_answer) == (read ? p->file_answer.count : 0)){
+	}else if(is_file_type(p->header.type) && fs_is_driver(from)){
+		const bool data = (p->header.type != VFS_FILE_WRITE);
+		if(size >= sizeof(p->file_answer) && size - sizeof(p->file_answer) == (data ? p->file_answer.count : 0)){
 			file_answered(from, &p->file_answer, size);
 			return;
 		}
-	}else if(size >= sizeof(p->file) && (p->header.type == VFS_FILE_READ || p->header.type == VFS_FILE_WRITE)
+	}else if(size >= sizeof(p->file) && is_file_type(p->header.type)
 			&& size - sizeof(p->file) == ((p->header.type == VFS_FILE_WRITE) ? p->file.count : 0)){
 		file_ask(from, &p->file, size);
+		return;
+	}else if(size == sizeof(p->file) && p->header.type == VFS_MOUNTS){
+		mounts_ask(from, &p->file);
 		return;
 	}else if(from.id == auth_get_cap().id && p->header.type == AUTH_SERVICE_CAP){
 		return; // (a program wants to talk to us, which any of them can)
