@@ -22,6 +22,7 @@ void disk_driver_gone(cap_id driver); // forget its disks
 storage_device *disk_first(void); // (they have a next)
 storage_device *disk_find(u32 id); // (NULL: there isn't one)
 void disk_try_fs(file_system *fs); // are any of the disks for this one ?
+void disk_add_fs(file_system *fs); // one that doesn't use a disk. (It's in the list, so that files can be on it)
 void disk_add_partition(const storage_device *whole, u64 first, u64 count);
 // Read some blocks for an FS driver: fs_read_reply gets them, later. (Or, if fs is NULL,
 // partitions_read_reply does)
@@ -44,8 +45,8 @@ void partitions_find(storage_device *sd); // does it have any ? Then offer them,
 void partitions_read_reply(storage_device *sd, const void *data); // (NULL: it couldn't be read)
 
 // from file.c
-void file_read(cap_id from, const vfs_file_read *vfr); // a program wants some of a file
-void file_read_reply(cap_id driver, vfs_file_read_reply *vfrr, size_t size); // what the FS driver said
+void file_ask(cap_id from, const vfs_file_ask *vfa, size_t size); // a program wants to read or write a file
+void file_answered(cap_id driver, vfs_file_answer *answer, size_t size); // what the FS driver said
 void file_program_gone(cap_id program); // it doesn't want them any more
 void file_fs_gone(const file_system *fs); // it can't answer now
 

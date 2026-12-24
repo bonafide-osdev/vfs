@@ -17,15 +17,17 @@ struct file_request {
 	cap_id program; // who asked
 	u32 uid; // and what they call it
 	bool any; // is it for whichever disk has it ?
+	bool create; // (then) if none of them do, make it
 	file_system *sent; // who's been asked (NULL: it's still waiting)
-	vfs_file_read ask;
+	size_t size; // how big ask is, with its data
+	vfs_file_ask ask;
 };
 
 static struct file_request *files = NULL; // (the oldest is first)
 
 static void answer(const struct file_request *f, u32 status){
-	vfs_file_read_reply r = {
-		.header = { VFS_FILE_READ, sizeof(r) - sizeof(vfs_packet) },
+	vfs_file_answer r = {
+		.header = { f->ask.header.type, sizeof(r) - sizeof(vfs_packet) },
 		.uid = f->uid,
 		.status = status,
 	};
@@ -43,15 +45,29 @@ static void forget(struct file_request *f){
 	free(f);
 }
 
-// The first disk after this one that has a file system, or NULL
-static storage_device *next_disk(u32 id){
+// Which order disks are asked in, for a file that could be on any: by their ids, but real ones
+// are first
+static u64 order(const storage_device *sd){
+	return sd->id + (sd->fs->disk ? 0 : (u64)1 << 32);
+}
+
+// The first disk after this one (NULL: the first of them all) that has a file system, or NULL
+static storage_device *next_disk(const storage_device *last){
 	storage_device *next = NULL;
 	for(storage_device *sd = disk_first(); sd != NULL; sd = sd->next){
-		if(sd->fs != NULL && sd->id > id && (next == NULL || sd->id < next->id)){
+		if(sd->fs != NULL && (last == NULL || order(sd) > order(last)) && (next == NULL || order(sd) < order(next))){
 			next = sd;
 		}
 	}
 	return next;
+}
+
+static storage_device *writable_disk(void){
+	storage_device *sd = next_disk(NULL);
+	while(sd != NULL && !sd->fs->write){
+		sd = next_disk(sd);
+	}
+	return sd;
 }
 
 static bool is_busy(const file_system *fs){
@@ -76,7 +92,7 @@ static void send_requests(void){
 			answer(f, vfs_file_not_found);
 			forget(f);
 		}else if(!is_busy(sd->fs)){
-			if(ipc_reply(sd->fs->driver, &f->ask, sizeof(f->ask), NULL, 0)){
+			if(ipc_reply(sd->fs->driver, &f->ask, f->size, NULL, 0)){
 				f->sent = sd->fs;
 			}else{
 				answer(f, vfs_file_error);
@@ -86,42 +102,61 @@ static void send_requests(void){
 	}
 }
 
-// Which disk is it on, and what's it called there ? NULL: that isn't a path. any: it's 0
+// The file system that isn't on a disk, and has this name. (length: how long that is)
+static const storage_device *find_named(const char *name, size_t length){
+	for(const storage_device *sd = disk_first(); sd != NULL; sd = sd->next){
+		if(sd->fs != NULL && !sd->fs->disk && length > 0 && strlen(sd->fs->name) == length && memcmp(sd->fs->name, name, length) == 0){
+			return sd;
+		}
+	}
+	return NULL;
+}
+
+// Which disk is it on, and what's it called there ? NULL: that isn't a path, or there isn't
+// one. any: it's 0
 static const char *split_path(const char *path, u32 *disk){
 	*disk = 0;
 	if(path[0] != ':'){
 		return path;
 	}
-	char *end;
-	unsigned long id = strtoul(path + 1, &end, 10);
-	if(end == path + 1 || *end != ':' || id == 0){
+	const char *name = path + 1, *end = strchr(name, ':');
+	if(end == NULL){
 		return NULL;
 	}
-	*disk = id;
-	return end + 1;
+	char *number_end;
+	*disk = strtoul(name, &number_end, 10);
+	if(number_end != end || end == name){
+		const storage_device *sd = find_named(name, end - name);
+		*disk = (sd != NULL) ? sd->id : 0;
+	}
+	return (*disk != 0) ? end + 1 : NULL;
 }
 
-void file_read(cap_id from, const vfs_file_read *vfr){
+void file_ask(cap_id from, const vfs_file_ask *vfa, size_t size){
 	static u32 last_uid = 0;
-	struct file_request *f = malloc(sizeof(struct file_request));
+	struct file_request *f = malloc(sizeof(struct file_request) + size - sizeof(vfs_file_ask));
 	if(f == NULL){
 		debug_print("no memory for a file\n");
 		return;
 	}
-	*f = (struct file_request){ .program = from, .uid = vfr->uid, .ask = *vfr };
+	*f = (struct file_request){ .program = from, .uid = vfa->uid, .size = size };
+	memcpy(&f->ask, vfa, size);
 	f->ask.uid = ++last_uid;
 	f->ask.path[VFS_PATH_MAX - 1] = '\0';
 	const char *path = split_path(f->ask.path, &f->ask.disk);
-	if(path == NULL || vfr->count > VFS_FILE_READ_MAX){
+	if(path == NULL || vfa->count > VFS_FILE_READ_MAX){
 		answer(f, vfs_file_not_found);
 		free(f);
 		return;
 	}
 	memmove(f->ask.path, path, strlen(path) + 1);
 	if(f->ask.disk == 0){
-		const storage_device *sd = next_disk(0);
+		const storage_device *sd = next_disk(NULL);
 		f->any = true;
 		f->ask.disk = (sd != NULL) ? sd->id : 0; // (there isn't a disk 0)
+		// (it isn't made until they've all said that they don't have it)
+		f->create = (vfa->header.type == VFS_FILE_WRITE && (vfa->flags & VFS_FILE_CREATE));
+		f->ask.flags &= ~(u32)VFS_FILE_CREATE;
 	}
 	struct file_request **last = &files;
 	while(*last != NULL){
@@ -131,21 +166,39 @@ void file_read(cap_id from, const vfs_file_read *vfr){
 	send_requests();
 }
 
-void file_read_reply(cap_id driver, vfs_file_read_reply *vfrr, size_t size){
+// That disk doesn't have it. Is there another to ask ?
+static bool ask_another(struct file_request *f){
+	const storage_device *last = disk_find(f->ask.disk);
+	const storage_device *sd = (last != NULL && last->fs != NULL) ? next_disk(last) : NULL;
+	if(sd == NULL && f->create){
+		sd = writable_disk();
+		f->create = false;
+		f->any = false; // (this is the last)
+		f->ask.flags |= VFS_FILE_CREATE;
+	}
+	if(sd == NULL){
+		return false;
+	}
+	f->ask.disk = sd->id;
+	f->sent = NULL;
+	return true;
+}
+
+void file_answered(cap_id driver, vfs_file_answer *a, size_t size){
 	struct file_request *f = files;
-	while(f != NULL && (f->sent == NULL || f->ask.uid != vfrr->uid || f->sent->driver.id != driver.id)){
+	while(f != NULL && (f->sent == NULL || f->ask.uid != a->uid || f->sent->driver.id != driver.id)){
 		f = f->next;
 	}
 	if(f == NULL){
 		return; // (whoever asked has gone)
 	}
-	const storage_device *sd = (f->any && vfrr->status == vfs_file_not_found) ? next_disk(f->ask.disk) : NULL;
-	if(sd != NULL){
-		f->ask.disk = sd->id;
-		f->sent = NULL;
-	}else{
-		vfrr->uid = f->uid;
-		if(!ipc_reply(f->program, vfrr, size, NULL, 0)){
+	const bool create = f->create;
+	if(!f->any || a->status != vfs_file_not_found || !ask_another(f)){
+		if(create && a->status == vfs_file_not_found){
+			a->status = vfs_file_read_only; // (none of them can make it)
+		}
+		a->uid = f->uid;
+		if(!ipc_reply(f->program, a, size, NULL, 0)){
 			debug_print("couldn't answer a program\n");
 		}
 		forget(f);

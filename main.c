@@ -27,9 +27,9 @@ union packet {
 	vfs_disk_read_reply read;
 	vfs_fs_register fs;
 	vfs_fs_is_disk is_disk;
-	vfs_file_read file;
-	vfs_file_read_reply file_reply;
-	char data[sizeof(vfs_file_read_reply) + VFS_DISK_READ_MAX];
+	vfs_file_ask file;
+	vfs_file_answer file_answer;
+	char data[sizeof(vfs_file_ask) + VFS_FILE_READ_MAX]; // (the biggest)
 };
 
 static void handle_message(cap_id from, union packet *p, size_t size, cap_id cap){
@@ -55,13 +55,15 @@ static void handle_message(cap_id from, union packet *p, size_t size, cap_id cap
 	}else if(size == sizeof(p->is_disk) && p->header.type == VFS_FS_IS_DISK){
 		fs_is_disk(from, &p->is_disk);
 		return;
-	}else if(p->header.type == VFS_FILE_READ && fs_is_driver(from)){
-		if(size >= sizeof(p->file_reply) && p->file_reply.count == size - sizeof(p->file_reply)){
-			file_read_reply(from, &p->file_reply, size);
+	}else if((p->header.type == VFS_FILE_READ || p->header.type == VFS_FILE_WRITE) && fs_is_driver(from)){
+		const bool read = (p->header.type == VFS_FILE_READ);
+		if(size >= sizeof(p->file_answer) && size - sizeof(p->file_answer) == (read ? p->file_answer.count : 0)){
+			file_answered(from, &p->file_answer, size);
 			return;
 		}
-	}else if(size == sizeof(p->file) && p->header.type == VFS_FILE_READ){
-		file_read(from, &p->file);
+	}else if(size >= sizeof(p->file) && (p->header.type == VFS_FILE_READ || p->header.type == VFS_FILE_WRITE)
+			&& size - sizeof(p->file) == ((p->header.type == VFS_FILE_WRITE) ? p->file.count : 0)){
+		file_ask(from, &p->file, size);
 		return;
 	}else if(from.id == auth_get_cap().id && p->header.type == AUTH_SERVICE_CAP){
 		return; // (a program wants to talk to us, which any of them can)

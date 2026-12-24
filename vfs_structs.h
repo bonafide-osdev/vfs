@@ -15,6 +15,7 @@ typedef struct file_system_s {
 	bool write; // can we write with it ?
 	bool read; // can we read with it ? (kinda useless without this)
 	bool disk; // data is stored on a disk
+	char name[16]; // (if it isn't) what paths call it
 } file_system;
 
 typedef enum {
@@ -23,7 +24,7 @@ typedef enum {
 	disk_partitioned, // its partitions are disks, for those to have
 } disk_state;
 
-// (Or a partition of one)
+// (Or a partition of one, or a file system that doesn't use one)
 typedef struct storage_device_s {
 	struct storage_device_s *next;
 	cap_id driver; // how to talk to the driver
