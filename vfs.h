@@ -22,7 +22,9 @@ void disk_driver_gone(cap_id driver); // forget its disks
 storage_device *disk_first(void); // (they have a next)
 storage_device *disk_find(u32 id); // (NULL: there isn't one)
 void disk_try_fs(file_system *fs); // are any of the disks for this one ?
-// Read some blocks for an FS driver: fs_read_reply gets them, later
+void disk_add_partition(const storage_device *whole, u64 first, u64 count);
+// Read some blocks for an FS driver: fs_read_reply gets them, later. (Or, if fs is NULL,
+// partitions_read_reply does)
 bool disk_read(storage_device *sd, file_system *fs, u64 start, u32 count);
 void disk_read_reply(cap_id driver, const vfs_disk_read_reply *vdrr, size_t size);
 bool disk_give(storage_device *sd, file_system *fs, cap_id *cap); // cap is for the FS driver
@@ -36,6 +38,10 @@ void fs_try_disk(file_system *fs, storage_device *sd); // is this disk for it ?
 void fs_all_try_disk(storage_device *sd); // or for any of them ?
 void fs_is_disk(cap_id driver, const vfs_fs_is_disk *vfid); // what the FS driver said
 void fs_read_reply(file_system *fs, storage_device *sd, u64 start, u32 count, const void *data);
+
+// from partition.c
+void partitions_find(storage_device *sd); // does it have any ? Then offer them, or it, to FS drivers
+void partitions_read_reply(storage_device *sd, const void *data); // (NULL: it couldn't be read)
 
 // from file.c
 void file_read(cap_id from, const vfs_file_read *vfr); // a program wants some of a file

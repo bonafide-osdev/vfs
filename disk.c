@@ -15,7 +15,7 @@ struct request {
 	struct request *next;
 	u32 uid; // which one this is
 	u32 disk; // (its id)
-	file_system *fs;
+	file_system *fs; // (NULL: we are, for the partitions)
 	u64 start;
 	u32 count;
 };
@@ -36,37 +36,66 @@ storage_device *disk_find(u32 id){
 
 void disk_try_fs(file_system *fs){
 	for(storage_device *sd = disks; sd != NULL; sd = sd->next){
-		if(sd->fs == NULL){
+		if(sd->fs == NULL && sd->state == disk_ready){
 			fs_try_disk(fs, sd);
 		}
 	}
 }
 
-void disk_register(cap_id driver, const vfs_disk_register *vdr){
+// (it's copied, and gets an id)
+static storage_device *add(const storage_device *from){
 	static u32 last_id = 0;
+	storage_device *sd = malloc(sizeof(storage_device));
+	if(sd == NULL){
+		debug_print("no memory for a disk\n");
+		return NULL;
+	}
+	*sd = *from;
+	sd->id = ++last_id;
+	sd->next = disks;
+	disks = sd;
+	return sd;
+}
+
+static unsigned size_in_kib(const storage_device *sd){
+	return sd->block_count * sd->block_size / 1024;
+}
+
+void disk_register(cap_id driver, const vfs_disk_register *vdr){
 	if(vdr->block_size == 0 || vdr->block_size > VFS_DISK_READ_MAX){
 		debug_print("can't use a disk with blocks of %u bytes\n", (unsigned)vdr->block_size);
 		return;
 	}
-	storage_device *sd = malloc(sizeof(storage_device));
-	if(sd == NULL){
-		debug_print("no memory for a disk\n");
-		return;
-	}
-	*sd = (storage_device){
-		.next = disks,
+	storage_device *sd = add(&(storage_device){
 		.driver = driver,
 		.localid = vdr->localid,
-		.id = ++last_id,
 		.block_count = vdr->blocks,
 		.block_size = vdr->block_size,
 		.writable = vdr->writable,
 		.readable = vdr->readable,
-	};
-	disks = sd;
-	debug_print("new disk %u on cap 0x%x, size = %u KiB\n", (unsigned)sd->id, (unsigned)driver.id,
-		(unsigned)(sd->block_count * sd->block_size / 1024));
-	fs_all_try_disk(sd);
+		.state = disk_checking,
+	});
+	if(sd != NULL){
+		debug_print("new disk %u on cap 0x%x, size = %u KiB\n", (unsigned)sd->id, (unsigned)driver.id, size_in_kib(sd));
+		partitions_find(sd);
+	}
+}
+
+void disk_add_partition(const storage_device *whole, u64 first, u64 count){
+	storage_device *sd = add(&(storage_device){
+		.driver = whole->driver,
+		.localid = whole->localid,
+		.first = first,
+		.block_count = count,
+		.block_size = whole->block_size,
+		.writable = whole->writable,
+		.readable = whole->readable,
+		.state = disk_ready,
+	});
+	if(sd != NULL){
+		debug_print("disk %u is a partition of disk %u, size = %u KiB\n", (unsigned)sd->id, (unsigned)whole->id, size_in_kib(sd));
+		fs_all_try_disk(sd);
+	}
 }
 
 bool disk_read(storage_device *sd, file_system *fs, u64 start, u32 count){
@@ -84,7 +113,7 @@ bool disk_read(storage_device *sd, file_system *fs, u64 start, u32 count){
 		.header = { VFS_DISK_READ, sizeof(vdr) - sizeof(vfs_packet) },
 		.localid = sd->localid,
 		.uid = r->uid,
-		.block = start,
+		.block = sd->first + start,
 		.count = count,
 	};
 	if(!ipc_reply(sd->driver, (void *)&vdr, sizeof(vdr), NULL, 0)){
@@ -110,7 +139,11 @@ void disk_read_reply(cap_id driver, const vfs_disk_read_reply *vdrr, size_t size
 	*p = r.next;
 	// (Only if it's all there)
 	bool ok = (vdrr->count == r.count && size - sizeof(*vdrr) == (size_t)r.count * sd->block_size);
-	fs_read_reply(r.fs, sd, r.start, ok ? r.count : 0, vdrr->data);
+	if(r.fs == NULL){
+		partitions_read_reply(sd, ok ? vdrr->data : NULL);
+	}else{
+		fs_read_reply(r.fs, sd, r.start, ok ? r.count : 0, vdrr->data);
+	}
 }
 
 bool disk_give(storage_device *sd, file_system *fs, cap_id *cap){

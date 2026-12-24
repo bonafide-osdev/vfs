@@ -17,16 +17,29 @@ typedef struct file_system_s {
 	bool disk; // data is stored on a disk
 } file_system;
 
+typedef enum {
+	disk_checking = 1, // does it have partitions ?
+	disk_ready, // an FS driver can have it
+	disk_partitioned, // its partitions are disks, for those to have
+} disk_state;
+
+// (Or a partition of one)
 typedef struct storage_device_s {
 	struct storage_device_s *next;
 	cap_id driver; // how to talk to the driver
 	u32 localid; // the driver's id for it
 	u32 id; // and ours
+	u64 first; // the driver's number for the first block (0: it isn't a partition)
 	u64 block_count; // how many blocks
 	u32 block_size; // of how big ? (in Bytes)
 	bool writable; // can we write to it ?
 	bool readable; // can we read it ? (kinda useless without this)
 	file_system *fs; // which FS driver has it (NULL: none)
+	disk_state state;
+	// Looking for partitions: which table's being read, where the extended partition is, and
+	// how many tables there have been
+	u64 table, extended;
+	u32 tables;
 } storage_device;
 
 #endif

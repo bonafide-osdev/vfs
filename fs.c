@@ -119,6 +119,7 @@ static void accept(file_system *fs, storage_device *sd){
 		return;
 	}
 	vfs_fs_is_disk vfid = about(sd, vfs_fs_is_disk_accept);
+	vfid.start = sd->first; // (the FS driver talks to the disk's, which doesn't know about partitions)
 	if(!ipc_reply(fs->driver, &vfid, sizeof(vfid), &cap, 1)){
 		debug_print("couldn't talk to an fs driver\n");
 		return;
@@ -129,7 +130,7 @@ static void accept(file_system *fs, storage_device *sd){
 void fs_is_disk(cap_id driver, const vfs_fs_is_disk *vfid){
 	file_system *fs = fs_find(driver);
 	storage_device *sd = disk_find(vfid->id);
-	if(fs == NULL || sd == NULL || sd->fs != NULL){
+	if(fs == NULL || sd == NULL || sd->fs != NULL || sd->state != disk_ready){
 		return; // (it's gone, or another driver has it)
 	}
 	switch(vfid->state){
