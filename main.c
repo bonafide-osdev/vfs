@@ -34,7 +34,7 @@ union packet {
 
 // Something about a file, for the FS driver that has it
 static bool is_file_type(u32 type){
-	return type == VFS_FILE_READ || type == VFS_FILE_WRITE || type == VFS_FILE_LIST;
+	return type == VFS_FILE_READ || type == VFS_FILE_WRITE || type == VFS_FILE_LIST || type == VFS_FILE_SYNC;
 }
 
 static void handle_message(cap_id from, union packet *p, size_t size, cap_id cap){
