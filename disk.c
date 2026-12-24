@@ -82,7 +82,7 @@ void disk_register(cap_id driver, const vfs_disk_register *vdr){
 }
 
 void disk_add_fs(file_system *fs){
-	const storage_device *sd = add(&(storage_device){ .driver = fs->driver, .fs = fs, .state = disk_ready });
+	const storage_device *sd = add(&(storage_device){ .driver = fs->driver, .fs = fs, .writable = true, .state = disk_ready });
 	if(sd != NULL){
 		debug_print("disk %u is '%s', which isn't on a real one\n", (unsigned)sd->id, fs->name);
 	}

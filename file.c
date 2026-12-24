@@ -19,6 +19,7 @@ struct file_request {
 	u32 uid; // and what they call it
 	bool any; // is it for whichever disk has it ?
 	bool create; // (then) if none of them do, make it
+	bool making; // that's what we're doing now
 	file_system *sent; // who's been asked (NULL: it's still waiting)
 	size_t size; // how big ask is, with its data
 	vfs_file_ask ask;
@@ -63,9 +64,14 @@ static storage_device *next_disk(const storage_device *last){
 	return next;
 }
 
-static storage_device *writable_disk(void){
-	storage_device *sd = next_disk(NULL);
-	while(sd != NULL && !sd->fs->write){
+static bool is_writable(const storage_device *sd){
+	return sd->writable && sd->fs->write;
+}
+
+// The same, for those that can be written to
+static storage_device *next_writable(const storage_device *last){
+	storage_device *sd = next_disk(last);
+	while(sd != NULL && !is_writable(sd)){
 		sd = next_disk(sd);
 	}
 	return sd;
@@ -184,7 +190,7 @@ void mounts_ask(cap_id from, const vfs_file_ask *vfa){
 			.size = sd->block_count * sd->block_size,
 			.disk = sd->id,
 			.whole = sd->whole,
-			.writable = sd->fs->write,
+			.writable = is_writable(sd),
 		};
 		if(sd->fs->disk){
 			snprintf(m.name, sizeof(m.name), "%u", (unsigned)sd->id);
@@ -206,14 +212,16 @@ void mounts_ask(cap_id from, const vfs_file_ask *vfa){
 	}
 }
 
-// That disk doesn't have it. Is there another to ask ?
+// That disk doesn't have it (or, to make a file, the directory that it's in). Is there another to ask ?
 static bool ask_another(struct file_request *f){
 	const storage_device *last = disk_find(f->ask.disk);
-	const storage_device *sd = (last != NULL && last->fs != NULL) ? next_disk(last) : NULL;
-	if(sd == NULL && f->create){
-		sd = writable_disk();
-		f->create = false;
-		f->any = false; // (this is the last)
+	const storage_device *sd = NULL;
+	if(last != NULL && last->fs != NULL){
+		sd = f->making ? next_writable(last) : next_disk(last);
+	}
+	if(sd == NULL && f->create && !f->making){
+		sd = next_writable(NULL);
+		f->making = true;
 		f->ask.flags |= VFS_FILE_CREATE;
 	}
 	if(sd == NULL){
@@ -232,10 +240,9 @@ void file_answered(cap_id driver, vfs_file_answer *a, size_t size){
 	if(f == NULL){
 		return; // (whoever asked has gone)
 	}
-	const bool create = f->create;
 	if(!f->any || a->status != vfs_file_not_found || !ask_another(f)){
-		if(create && a->status == vfs_file_not_found){
-			a->status = vfs_file_read_only; // (none of them can make it)
+		if(f->create && a->status == vfs_file_not_found && next_writable(NULL) == NULL){
+			a->status = vfs_file_read_only;
 		}
 		a->uid = f->uid;
 		if(!ipc_reply(f->program, a, size, NULL, 0)){
