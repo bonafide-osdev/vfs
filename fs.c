@@ -89,6 +89,13 @@ void fs_try_disk(file_system *fs, storage_device *sd){
 	}
 }
 
+void fs_disk_gone(const storage_device *sd){
+	vfs_fs_is_disk vfid = about(sd, vfs_fs_is_disk_gone);
+	if(sd->fs != NULL && sd->fs->disk && !ipc_reply(sd->fs->driver, &vfid, sizeof(vfid), NULL, 0)){
+		debug_print("couldn't talk to an fs driver\n");
+	}
+}
+
 void fs_all_try_disk(storage_device *sd){
 	for(file_system *fs = file_systems; fs != NULL; fs = fs->next){
 		if(fs->disk){

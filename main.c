@@ -24,6 +24,7 @@ union packet {
 	vfs_packet header; // (devmgr's is the same)
 	devmgr_find_class found;
 	vfs_disk_register disk;
+	vfs_disk_gone gone;
 	vfs_disk_read_reply read;
 	vfs_fs_register fs;
 	vfs_fs_is_disk is_disk;
@@ -68,6 +69,9 @@ static void handle_message(cap_id from, union packet *p, size_t size, cap_id cap
 		}
 	}else if(size == sizeof(p->disk) && p->header.type == VFS_DISK_REGISTER){
 		disk_register(from, &p->disk);
+		return;
+	}else if(size == sizeof(p->gone) && p->header.type == VFS_DISK_GONE){
+		disk_gone(from, p->gone.localid);
 		return;
 	}else if(size >= sizeof(p->read) && p->header.type == VFS_DISK_READ){
 		disk_read_reply(from, &p->read, size);

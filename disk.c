@@ -196,16 +196,26 @@ void disk_fs_gone(file_system *fs){
 	}
 }
 
-void disk_driver_gone(cap_id driver){
+// Forget a driver's disks: all of them, or only one (and its partitions)
+static void forget_disks(cap_id driver, const u32 *localid){
 	for(storage_device **p = &disks; *p != NULL; ){
 		storage_device *sd = *p;
-		if(sd->driver.id == driver.id){
+		if(sd->driver.id == driver.id && (localid == NULL || sd->localid == *localid)){
 			debug_print("disk %u is gone\n", (unsigned)sd->id);
 			drop_requests(sd, NULL);
+			fs_disk_gone(sd);
 			*p = sd->next;
 			free(sd);
 		}else{
 			p = &sd->next;
 		}
 	}
+}
+
+void disk_driver_gone(cap_id driver){
+	forget_disks(driver, NULL);
+}
+
+void disk_gone(cap_id driver, u32 localid){
+	forget_disks(driver, &localid);
 }
