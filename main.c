@@ -29,6 +29,7 @@ union packet {
 	vfs_fs_is_disk is_disk;
 	vfs_file_ask file;
 	vfs_file_answer file_answer;
+	char client[sizeof(auth_packet) + sizeof(auth_service_cap)]; // (from auth)
 	char data[sizeof(vfs_file_ask) + VFS_FILE_READ_MAX]; // (the biggest)
 };
 
@@ -37,7 +38,24 @@ static bool is_file_type(u32 type){
 	return type == VFS_FILE_READ || type == VFS_FILE_WRITE || type == VFS_FILE_LIST || type == VFS_FILE_SYNC;
 }
 
+// Something from a program. (They can't say that they're drivers)
+static void handle_client(cap_id from, const union packet *p, size_t size){
+	const vfs_user *user;
+	if(size >= sizeof(p->file) && is_file_type(p->header.type)
+			&& size - sizeof(p->file) == ((p->header.type == VFS_FILE_WRITE) ? p->file.count : 0)){
+		file_ask(from, &p->file, size);
+	}else if(size == sizeof(p->file) && p->header.type == VFS_MOUNTS && (user = client_user(from, p->file.user)) != NULL){
+		mounts_ask(from, user, &p->file);
+	}else{
+		debug_print("unknown request 0x%x (%u bytes) from a program\n", (unsigned)p->header.type, (unsigned)size);
+	}
+}
+
 static void handle_message(cap_id from, union packet *p, size_t size, cap_id cap){
+	if(client_is(from)){
+		handle_client(from, p, size);
+		return;
+	}
 	if(from.id == devmgr_get_cap().id){
 		if(size == sizeof(p->found) && p->header.type == DEVMGR_ENGINE_FIND_CLASS && cap.id != 0){
 			bool fs = (strncmp(p->found.classname, "FS", sizeof(p->found.classname)) == 0);
@@ -66,15 +84,13 @@ static void handle_message(cap_id from, union packet *p, size_t size, cap_id cap
 			file_answered(from, &p->file_answer, size);
 			return;
 		}
-	}else if(size >= sizeof(p->file) && is_file_type(p->header.type)
-			&& size - sizeof(p->file) == ((p->header.type == VFS_FILE_WRITE) ? p->file.count : 0)){
-		file_ask(from, &p->file, size);
-		return;
-	}else if(size == sizeof(p->file) && p->header.type == VFS_MOUNTS){
-		mounts_ask(from, &p->file);
-		return;
 	}else if(from.id == auth_get_cap().id && p->header.type == AUTH_SERVICE_CAP){
-		return; // (a program wants to talk to us, which any of them can)
+		if(size == sizeof(p->client)){
+			auth_service_cap asc;
+			memcpy(&asc, &p->client[sizeof(auth_packet)], sizeof(asc));
+			client_add(&asc);
+			return;
+		}
 	}
 	debug_print("unknown request 0x%x (%u bytes)\n", (unsigned)p->header.type, (unsigned)size);
 }
@@ -92,6 +108,10 @@ int main(void){
 	printf("VFS: started\n");
 	while(1){
 		static union packet p;
+		// (some can come while we wait for something else from auth)
+		for(auth_service_cap kept; auth_kept_client(&kept); ){
+			client_add(&kept);
+		}
 		cap_id from = { CAP_ALL }, cap = { 0 };
 		size_t size = ipc_recv(&from, &p, sizeof(p), &cap, 1, true);
 		if(size >= sizeof(p.header)){
@@ -101,6 +121,7 @@ int main(void){
 				disk_driver_gone(from);
 				fs_driver_gone(from);
 				file_program_gone(from);
+				client_gone(from);
 			}
 			yield(); // (NPM's doesn't wait)
 		}

@@ -44,12 +44,20 @@ void fs_read_reply(file_system *fs, storage_device *sd, u64 start, u32 count, co
 void partitions_find(storage_device *sd); // does it have any ? Then offer them, or it, to FS drivers
 void partitions_read_reply(storage_device *sd, const void *data); // (NULL: it couldn't be read)
 
+// from user.c
+void client_add(const auth_service_cap *asc); // auth says that a program can talk to us
+bool client_is(cap_id program); // is it one of those ?
+void client_gone(cap_id program);
+// Whose mount points a program uses. uid: who it says that it's for, if it isn't a user's. NULL: it
+// can't have any
+const vfs_user *client_user(cap_id program, u32 uid);
+
 // from mount.c
-// Which mount point a path's on, and what the file's called there. NULL: there isn't one
-const storage_device *mount_find(const char *path, const char **file);
+// Find where one of a user's paths is. false: it isn't on any of their mount points
+bool mount_find(const vfs_user *user, const char *path, mount_place *place);
 bool mount_is_root(const char *path); // is it "/", which has all the mount points ?
-void mounts_ask(cap_id from, const vfs_file_ask *vfa); // a program wants to know what there is
-void mounts_list(cap_id from, const vfs_file_ask *vfa); // the same, but as what's in a directory
+void mounts_ask(cap_id from, const vfs_user *user, const vfs_file_ask *vfa); // a program wants to know what there is
+void mounts_list(cap_id from, const vfs_user *user, const vfs_file_ask *vfa); // the same, but as what's in a directory
 void mount_label(storage_device *sd, const char *label); // it's what the disk is called
 
 // from file.c

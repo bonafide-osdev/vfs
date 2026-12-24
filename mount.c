@@ -3,9 +3,8 @@
 // is copyright 2008 ScottNZ LTD, ALL RIGHTS RESERVED
 // this code is covered by the BGL (BFOS Global License)
 
-// Mount points, which every path has. Each file system gets one by itself, as soon as there is one:
-// see vfs/file.h for what they're called
-// TODO: each user should have their own, from auth
+// Mount points, which every path has. Each user has their own, and each file system gets a name by
+// itself, as soon as there is one: see vfs/file.h
 
 #include "ctype.h"
 #include "stdio.h"
@@ -56,23 +55,84 @@ bool mount_is_root(const char *path){
 	return path[0] == '/' && path[strspn(path, "/")] == '\0';
 }
 
-const storage_device *mount_find(const char *path, const char **file){
+// The one of a user's own mount points that's called this
+static const auth_get_mount_t *find_users(const vfs_user *user, const char *name, size_t length){
+	for(size_t i = 0; i < user->mount_count; i++){
+		if(is_same(user->mounts[i].name, name, length)){
+			return &user->mounts[i];
+		}
+	}
+	return NULL;
+}
+
+// Put a path after the directory that it's in, without any "." or "..". false: it's too long,
+// or it would get out of there
+static bool join(char to[VFS_PATH_MAX], const char *directory, const char *path, bool *top){
+	size_t base = strlen(directory);
+	while(base > 0 && directory[base - 1] == '/'){
+		base--;
+	}
+	memcpy(to, directory, base); // (auth's are smaller than ours)
+	size_t length = base;
+	bool slash = false; // (a file's path can't end with one)
+	while(*path != '\0'){
+		const size_t part = strcspn(path, "/");
+		slash = (part == 0);
+		if(part == 2 && memcmp(path, "..", 2) == 0){
+			if(length == base){
+				return false;
+			}
+			while(to[--length] != '/'){}
+			slash = true;
+		}else if(part == 1 && path[0] == '.'){
+			slash = true;
+		}else if(part > 0){
+			if(length + part + 3 > VFS_PATH_MAX){
+				return false;
+			}
+			to[length++] = '/';
+			memcpy(&to[length], path, part);
+			length += part;
+		}
+		path += part;
+		if(*path == '/'){
+			slash = true;
+			path++;
+		}
+	}
+	*top = (length == base);
+	if(length == 0 || (slash && !*top)){
+		to[length++] = '/';
+	}
+	to[length] = '\0';
+	return true;
+}
+
+bool mount_find(const vfs_user *user, const char *path, mount_place *place){
 	const char *name, *end;
 	if(path[0] == ':'){
 		name = path + 1;
 		end = strchr(name, ':');
 		if(end == NULL || (end[1] != '/' && end[1] != '\0')){
-			return NULL;
+			return false;
 		}
-		*file = end + 1;
+		path = end + 1;
 	}else if(path[0] == '/'){
 		name = path + strspn(path, "/");
 		end = name + strcspn(name, "/");
-		*file = end;
+		path = end;
 	}else{
-		return NULL;
+		return false;
 	}
-	return find_name(name, end - name);
+	const auth_get_mount_t *mount = find_users(user, name, end - name);
+	if(mount != NULL){
+		place->sd = find_name(mount->disk, strlen(mount->disk));
+		place->writable = (mount->permissions & AUTH_MOUNT_WRITE) != 0;
+	}else{
+		place->sd = user->everything ? find_name(name, end - name) : NULL;
+		place->writable = true;
+	}
+	return place->sd != NULL && join(place->path, (mount != NULL) ? mount->path : "/", path, &place->top);
 }
 
 // (Only letters, numbers, "-" and "_", so that it's easy to type. It can't look like a disk's id)
@@ -106,41 +166,69 @@ static const storage_device *next_mount(const storage_device *last){
 	return next;
 }
 
-static void fill_mount(const storage_device *sd, void *to){
+// One of a user's mount points
+struct found {
+	const storage_device *sd;
+	bool writable;
+	char name[16];
+};
+
+// Get one of them, counting from 0. (Those that are on a disk that isn't here aren't there either)
+static bool get_mount(const vfs_user *user, u64 index, struct found *f){
+	for(size_t i = 0; i < user->mount_count; i++){
+		const auth_get_mount_t *m = &user->mounts[i];
+		f->sd = find_name(m->disk, strlen(m->disk));
+		if(f->sd != NULL && index-- == 0){
+			f->writable = (m->permissions & AUTH_MOUNT_WRITE) != 0;
+			memcpy(f->name, m->name, sizeof(f->name));
+			return true;
+		}
+	}
+	if(!user->everything){
+		return false;
+	}
+	for(f->sd = next_mount(NULL); f->sd != NULL; f->sd = next_mount(f->sd)){
+		get_name(f->sd, f->name);
+		if(find_users(user, f->name, strlen(f->name)) == NULL && index-- == 0){
+			f->writable = true;
+			return true;
+		}
+	}
+	return false;
+}
+
+static void fill_mount(const struct found *f, void *to){
+	const storage_device *sd = f->sd;
 	vfs_mount m = {
 		.size = sd->block_count * sd->block_size,
 		.disk = sd->id,
 		.whole = sd->whole,
-		.writable = sd->writable && sd->fs->write,
+		.writable = f->writable && sd->writable && sd->fs->write,
 	};
-	get_name(sd, m.name);
+	memcpy(m.name, f->name, sizeof(m.name));
 	memcpy(m.type, sd->fs->type, sizeof(m.type));
 	memcpy(to, &m, sizeof(m));
 }
 
-static void fill_entry(const storage_device *sd, void *to){
+static void fill_entry(const struct found *f, void *to){
 	vfs_file_entry e = { .directory = true };
-	get_name(sd, e.name);
+	memcpy(e.name, f->name, sizeof(f->name));
 	memcpy(to, &e, sizeof(e));
 }
 
 // Answer with an array of something about each of them
-static void answer(cap_id from, const vfs_file_ask *vfa, size_t each, void (*fill)(const storage_device *sd, void *to)){
+static void answer(cap_id from, const vfs_user *user, const vfs_file_ask *vfa, size_t each, void (*fill)(const struct found *f, void *to)){
 	static union {
 		vfs_file_answer answer;
 		char data[sizeof(vfs_file_answer) + VFS_FILE_READ_MAX];
 	} r;
 	const u32 max = ((vfa->count < VFS_FILE_READ_MAX) ? vfa->count : VFS_FILE_READ_MAX) / each;
-	u64 skip = vfa->offset;
-	size_t length = 0;
-	for(const storage_device *sd = next_mount(NULL); sd != NULL && length < max * each; sd = next_mount(sd)){
-		if(skip > 0){
-			skip--;
-			continue;
-		}
-		fill(sd, &r.answer.data[length]);
-		length += each;
+	u32 count = 0;
+	struct found f;
+	while(count < max && get_mount(user, vfa->offset + count, &f)){
+		fill(&f, &r.answer.data[count++ * each]);
 	}
+	const size_t length = count * each;
 	r.answer = (vfs_file_answer){
 		.header = { vfa->header.type, sizeof(vfs_file_answer) - sizeof(vfs_packet) + length },
 		.uid = vfa->uid,
@@ -152,10 +240,10 @@ static void answer(cap_id from, const vfs_file_ask *vfa, size_t each, void (*fil
 	}
 }
 
-void mounts_ask(cap_id from, const vfs_file_ask *vfa){
-	answer(from, vfa, sizeof(vfs_mount), fill_mount);
+void mounts_ask(cap_id from, const vfs_user *user, const vfs_file_ask *vfa){
+	answer(from, user, vfa, sizeof(vfs_mount), fill_mount);
 }
 
-void mounts_list(cap_id from, const vfs_file_ask *vfa){
-	answer(from, vfa, sizeof(vfs_file_entry), fill_entry);
+void mounts_list(cap_id from, const vfs_user *user, const vfs_file_ask *vfa){
+	answer(from, user, vfa, sizeof(vfs_file_entry), fill_entry);
 }

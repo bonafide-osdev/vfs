@@ -74,8 +74,8 @@ static void send_requests(void){
 	}
 }
 
-// Something about "/" itself
-static u32 root_status(const vfs_file_ask *vfa){
+// What's wrong with doing this to "/", or to a mount point itself (which always stays)
+static u32 top_status(const vfs_file_ask *vfa){
 	const bool new = (vfa->header.type == VFS_FILE_WRITE && (vfa->flags & VFS_FILE_NEW));
 	return new ? vfs_file_exists : vfs_file_is_directory;
 }
@@ -91,20 +91,32 @@ void file_ask(cap_id from, const vfs_file_ask *vfa, size_t size){
 	memcpy(&f->ask, vfa, size);
 	f->ask.uid = ++last_uid;
 	f->ask.path[VFS_PATH_MAX - 1] = '\0';
-	const bool root = mount_is_root(f->ask.path);
-	const char *path;
-	const storage_device *sd = mount_find(f->ask.path, &path);
-	if(root || sd == NULL || vfa->count > VFS_FILE_READ_MAX){
-		if(root && vfa->header.type == VFS_FILE_LIST){
-			mounts_list(from, vfa);
-		}else{
-			answer(f, root ? root_status(vfa) : vfs_file_not_found);
-		}
+	const vfs_user *user = client_user(from, vfa->user);
+	const bool root = mount_is_root(f->ask.path), writing = (vfa->header.type == VFS_FILE_WRITE);
+	mount_place place;
+	u32 status = vfs_file_ok;
+	if(user == NULL || vfa->count > VFS_FILE_READ_MAX){
+		status = vfs_file_error;
+	}else if(root && vfa->header.type == VFS_FILE_LIST){
+		mounts_list(from, user, vfa);
+		free(f);
+		return;
+	}else if(root){
+		status = top_status(vfa);
+	}else if(!mount_find(user, f->ask.path, &place)){
+		status = vfs_file_not_found;
+	}else if(writing && place.top){
+		status = top_status(vfa);
+	}else if(writing && !place.writable){
+		status = vfs_file_read_only;
+	}
+	if(status != vfs_file_ok){
+		answer(f, status);
 		free(f);
 		return;
 	}
-	f->ask.disk = sd->id;
-	memmove(f->ask.path, path, strlen(path) + 1);
+	f->ask.disk = place.sd->id;
+	strcpy(f->ask.path, place.path);
 	struct file_request **last = &files;
 	while(*last != NULL){
 		last = &(*last)->next;

@@ -8,6 +8,8 @@
 
 #include "sys/types.h"
 #include "sys/cap.h"
+#include "auth/auth.h"
+#include "vfs/file.h"
 
 typedef struct file_system_s {
 	struct file_system_s *next;
@@ -45,5 +47,22 @@ typedef struct storage_device_s {
 	u64 table, extended;
 	u32 tables;
 } storage_device;
+
+// Someone whose programs use files
+typedef struct vfs_user_s {
+	struct vfs_user_s *next;
+	u32 uid;
+	bool everything; // can they use all of the file systems, by their own names ?
+	size_t mount_count;
+	auth_get_mount_t *mounts; // (these are looked for first)
+} vfs_user;
+
+// Where a path really is
+typedef struct mount_place_s {
+	const storage_device *sd;
+	bool writable; // is the user allowed to ? (If it can be at all)
+	bool top; // it's the mount point itself
+	char path[VFS_PATH_MAX]; // and for the FS driver
+} mount_place;
 
 #endif
