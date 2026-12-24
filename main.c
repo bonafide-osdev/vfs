@@ -126,6 +126,7 @@ int main(void){
 				fs_driver_gone(from);
 				file_program_gone(from);
 				client_gone(from);
+				cap_destroy(from); // (its cap is ours to free)
 			}
 			yield(); // (NPM's doesn't wait)
 		}
