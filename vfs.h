@@ -44,9 +44,16 @@ void fs_read_reply(file_system *fs, storage_device *sd, u64 start, u32 count, co
 void partitions_find(storage_device *sd); // does it have any ? Then offer them, or it, to FS drivers
 void partitions_read_reply(storage_device *sd, const void *data); // (NULL: it couldn't be read)
 
+// from mount.c
+// Which mount point a path's on, and what the file's called there. NULL: there isn't one
+const storage_device *mount_find(const char *path, const char **file);
+bool mount_is_root(const char *path); // is it "/", which has all the mount points ?
+void mounts_ask(cap_id from, const vfs_file_ask *vfa); // a program wants to know what there is
+void mounts_list(cap_id from, const vfs_file_ask *vfa); // the same, but as what's in a directory
+void mount_label(storage_device *sd, const char *label); // it's what the disk is called
+
 // from file.c
 void file_ask(cap_id from, const vfs_file_ask *vfa, size_t size); // a program wants to read or write a file
-void mounts_ask(cap_id from, const vfs_file_ask *vfa); // or to know which file systems there are
 void file_answered(cap_id driver, vfs_file_answer *answer, size_t size); // what the FS driver said
 void file_program_gone(cap_id program); // it doesn't want them any more
 void file_fs_gone(const file_system *fs); // it can't answer now

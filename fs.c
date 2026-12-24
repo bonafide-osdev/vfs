@@ -116,12 +116,13 @@ void fs_read_reply(file_system *fs, storage_device *sd, u64 start, u32 count, co
 }
 
 // It wants the disk
-static void accept(file_system *fs, storage_device *sd){
+static void accept(file_system *fs, storage_device *sd, const char *label){
 	cap_id cap;
 	if(!disk_give(sd, fs, &cap)){
 		debug_print("couldn't talk to disk %u's driver\n", (unsigned)sd->id);
 		return;
 	}
+	mount_label(sd, label);
 	vfs_fs_is_disk vfid = about(sd, vfs_fs_is_disk_accept);
 	vfid.start = sd->first; // (the FS driver talks to the disk's, which doesn't know about partitions)
 	if(!ipc_reply(fs->driver, &vfid, sizeof(vfid), &cap, 1)){
@@ -144,7 +145,7 @@ void fs_is_disk(cap_id driver, const vfs_fs_is_disk *vfid){
 			}
 			break;
 		case vfs_fs_is_disk_accept:
-			accept(fs, sd);
+			accept(fs, sd, vfid->label);
 			break;
 		case vfs_fs_is_disk_reject:
 			break;

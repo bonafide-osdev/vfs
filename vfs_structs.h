@@ -38,6 +38,7 @@ typedef struct storage_device_s {
 	bool writable; // can we write to it ?
 	bool readable; // can we read it ? (kinda useless without this)
 	file_system *fs; // which FS driver has it (NULL: none)
+	char label[16]; // what it's called ("": it isn't)
 	disk_state state;
 	// Looking for partitions: which table's being read, where the extended partition is, and
 	// how many tables there have been
