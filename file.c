@@ -80,6 +80,38 @@ static u32 top_status(const vfs_file_ask *vfa){
 	return new ? vfs_file_exists : vfs_file_is_directory;
 }
 
+// (VFS_FILE_RENAME) Change the new path to what the driver calls it, as with the old one. *f can move
+static u32 find_new_path(const vfs_user *user, struct file_request **f, const storage_device *sd){
+	mount_place place;
+	const size_t count = (*f)->ask.count;
+	if(count == 0 || count > VFS_PATH_MAX || (*f)->ask.data[count - 1] != '\0' || mount_is_root((*f)->ask.data)){
+		return vfs_file_bad_name;
+	}
+	if(!mount_find(user, (*f)->ask.data, &place)){
+		return vfs_file_not_found;
+	}
+	if(place.sd != sd){
+		return vfs_file_other_disk;
+	}
+	if(place.top){
+		return vfs_file_exists;
+	}
+	if(!place.writable){
+		return vfs_file_read_only;
+	}
+	const size_t length = strlen(place.path) + 1; // (it can be longer, as a mount point can be a directory)
+	struct file_request *bigger = realloc(*f, sizeof(struct file_request) + length);
+	if(bigger == NULL){
+		return vfs_file_error;
+	}
+	*f = bigger;
+	strcpy(bigger->ask.data, place.path);
+	bigger->ask.count = length;
+	bigger->size = sizeof(vfs_file_ask) + length;
+	bigger->ask.header.data_length = bigger->size - sizeof(vfs_packet);
+	return vfs_file_ok;
+}
+
 void file_ask(cap_id from, const vfs_file_ask *vfa, size_t size){
 	static u32 last_uid = 0;
 	struct file_request *f = malloc(sizeof(struct file_request) + size - sizeof(vfs_file_ask));
@@ -117,6 +149,14 @@ void file_ask(cap_id from, const vfs_file_ask *vfa, size_t size){
 	}
 	f->ask.disk = place.sd->id;
 	strcpy(f->ask.path, place.path);
+	if(writing && (vfa->flags & VFS_FILE_RENAME)){
+		status = find_new_path(user, &f, place.sd);
+		if(status != vfs_file_ok){
+			answer(f, status);
+			free(f);
+			return;
+		}
+	}
 	struct file_request **last = &files;
 	while(*last != NULL){
 		last = &(*last)->next;
