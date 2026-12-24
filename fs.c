@@ -22,6 +22,10 @@ static file_system *fs_find(cap_id driver){
 	return fs;
 }
 
+bool fs_is_driver(cap_id cap){
+	return fs_find(cap) != NULL;
+}
+
 void fs_register(cap_id driver, const vfs_fs_register *vfr){
 	if(fs_find(driver) != NULL){
 		debug_print("an FS driver is here already\n");
@@ -54,6 +58,7 @@ void fs_driver_gone(cap_id driver){
 			debug_print("an fs driver is gone\n");
 			*p = fs->next; // (so its disks aren't offered to it)
 			disk_fs_gone(fs);
+			file_fs_gone(fs);
 			free(fs);
 			return;
 		}

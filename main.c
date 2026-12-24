@@ -27,10 +27,12 @@ union packet {
 	vfs_disk_read_reply read;
 	vfs_fs_register fs;
 	vfs_fs_is_disk is_disk;
-	char data[sizeof(vfs_disk_read_reply) + VFS_DISK_READ_MAX];
+	vfs_file_read file;
+	vfs_file_read_reply file_reply;
+	char data[sizeof(vfs_file_read_reply) + VFS_DISK_READ_MAX];
 };
 
-static void handle_message(cap_id from, const union packet *p, size_t size, cap_id cap){
+static void handle_message(cap_id from, union packet *p, size_t size, cap_id cap){
 	if(from.id == devmgr_get_cap().id){
 		if(size == sizeof(p->found) && p->header.type == DEVMGR_ENGINE_FIND_CLASS && cap.id != 0){
 			bool fs = (strncmp(p->found.classname, "FS", sizeof(p->found.classname)) == 0);
@@ -53,6 +55,16 @@ static void handle_message(cap_id from, const union packet *p, size_t size, cap_
 	}else if(size == sizeof(p->is_disk) && p->header.type == VFS_FS_IS_DISK){
 		fs_is_disk(from, &p->is_disk);
 		return;
+	}else if(p->header.type == VFS_FILE_READ && fs_is_driver(from)){
+		if(size >= sizeof(p->file_reply) && p->file_reply.count == size - sizeof(p->file_reply)){
+			file_read_reply(from, &p->file_reply, size);
+			return;
+		}
+	}else if(size == sizeof(p->file) && p->header.type == VFS_FILE_READ){
+		file_read(from, &p->file);
+		return;
+	}else if(from.id == auth_get_cap().id && p->header.type == AUTH_SERVICE_CAP){
+		return; // (a program wants to talk to us, which any of them can)
 	}
 	debug_print("unknown request 0x%x (%u bytes)\n", (unsigned)p->header.type, (unsigned)size);
 }
@@ -78,6 +90,7 @@ int main(void){
 			if(from.id != CAP_ALL){
 				disk_driver_gone(from);
 				fs_driver_gone(from);
+				file_program_gone(from);
 			}
 			yield(); // (NPM's doesn't wait)
 		}

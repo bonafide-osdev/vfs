@@ -22,6 +22,10 @@ struct request {
 
 static struct request *requests = NULL;
 
+storage_device *disk_first(void){
+	return disks;
+}
+
 storage_device *disk_find(u32 id){
 	storage_device *sd = disks;
 	while(sd != NULL && sd->id != id){
