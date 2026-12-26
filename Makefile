@@ -1,5 +1,5 @@
 MODULE_NAME = vfs
-C_CODE = main.c debug.c disk.c fs.c file.c mount.c user.c partition.c
+C_CODE = main.c debug.c disk.c fs.c file.c path.c mount.c user.c partition.c
 ASM_CODE =
 CLEAN =
 ALL_TARGETS =

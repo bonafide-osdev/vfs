@@ -62,6 +62,16 @@ void mounts_ask(cap_id from, const vfs_user *user, const vfs_file_ask *vfa); // 
 void mounts_list(cap_id from, const vfs_user *user, const vfs_file_ask *vfa); // the same, but as what's in a directory
 void mount_label(storage_device *sd, const char *label); // it's what the disk is called
 
+// from path.c
+// Put what a program calls a file here, without any "." or "//". false: it can't be one, or it's too long
+bool path_set(whole_path *path, const char *from);
+// Take out each "..", and what's before it. That could be a link, so if nobody's checked it, this returns how
+// much of the path is up to there: carry on when checked is that. (0: it's done)
+size_t path_go_up(whole_path *path);
+size_t path_parent(const whole_path *path); // the same, for the directory that it's in
+// What's up to end is a link to this, so go there. Returns vfs_file_ok, or what's wrong
+vfs_file_status path_follow(whole_path *path, size_t end, const char *to, size_t length);
+
 // from file.c
 void file_ask(cap_id from, const vfs_file_ask *vfa, size_t size); // a program wants to read or write a file
 void file_answered(cap_id driver, vfs_file_answer *answer, size_t size); // what the FS driver said

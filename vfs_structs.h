@@ -57,6 +57,13 @@ typedef struct vfs_user_s {
 	auth_get_mount_t *mounts; // (these are looked for first)
 } vfs_user;
 
+// What a program calls a file: /mount/dir/file. It can be longer than drivers' while it still has ".." in it
+#define WHOLE_PATH_MAX 1024
+typedef struct whole_path_s {
+	size_t checked; // how much of it is a directory, and has no links
+	char text[WHOLE_PATH_MAX];
+} whole_path;
+
 // Where a path really is
 typedef struct mount_place_s {
 	const storage_device *sd;

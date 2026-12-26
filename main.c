@@ -36,7 +36,7 @@ union packet {
 
 // Something about a file, for the FS driver that has it
 static bool is_file_type(u32 type){
-	return type == VFS_FILE_READ || type == VFS_FILE_WRITE || type == VFS_FILE_LIST || type == VFS_FILE_SYNC;
+	return type == VFS_FILE_READ || type == VFS_FILE_WRITE || type == VFS_FILE_LIST || type == VFS_FILE_SYNC || type == VFS_FILE_PATH;
 }
 
 // Something from a program. (They can't say that they're drivers)
@@ -83,7 +83,7 @@ static void handle_message(cap_id from, union packet *p, size_t size, cap_id cap
 		fs_is_disk(from, &p->is_disk);
 		return;
 	}else if(is_file_type(p->header.type) && fs_is_driver(from)){
-		const bool data = (p->header.type != VFS_FILE_WRITE);
+		const bool data = (p->header.type != VFS_FILE_WRITE || (size >= sizeof(p->file_answer) && p->file_answer.status == vfs_file_link));
 		if(size >= sizeof(p->file_answer) && size - sizeof(p->file_answer) == (data ? p->file_answer.count : 0)){
 			file_answered(from, &p->file_answer, size);
 			return;
