@@ -125,7 +125,10 @@ static void send_requests(void){
 }
 
 // What's wrong with doing this to "/", or to a mount point itself (which always stays)
-static u32 top_status(const vfs_file_ask *vfa){
+static u32 top_status(const vfs_file_ask *vfa, bool writable){
+	if(vfa->header.type == VFS_FILE_WRITE && (vfa->flags & VFS_FILE_TIME)){
+		return writable ? vfs_file_ok : vfs_file_read_only; // (nobody sees when it was, so there's nothing to do)
+	}
 	const bool new = (vfa->header.type == VFS_FILE_WRITE && (vfa->flags & VFS_FILE_NEW));
 	return new ? vfs_file_exists : vfs_file_is_directory;
 }
@@ -201,7 +204,7 @@ static u32 go_on(struct file_request *f){
 			mounts_list(f->program, user, &f->ask);
 			return ANSWERED;
 		}
-		return (type == VFS_FILE_PATH) ? answer_path(f, vfs_file_is_directory, 0) : top_status(&f->ask);
+		return (type == VFS_FILE_PATH) ? answer_path(f, vfs_file_is_directory, 0) : top_status(&f->ask, false);
 	}
 	mount_place place;
 	const u32 found = find_place(user, f->path.text, &place);
@@ -212,7 +215,7 @@ static u32 go_on(struct file_request *f){
 		return answer_path(f, vfs_file_is_directory, 0);
 	}
 	if(writing && place.top){
-		return top_status(&f->ask);
+		return top_status(&f->ask, place.writable);
 	}
 	if(writing && !place.writable){
 		return vfs_file_read_only;
