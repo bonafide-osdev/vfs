@@ -5,6 +5,7 @@
 
 #include "stdlib.h"
 #include "sys/os.h"
+#include "devmgr/devmgr.h"
 
 #include "vfs.h"
 
@@ -36,7 +37,7 @@ storage_device *disk_find(u32 id){
 
 void disk_try_fs(file_system *fs){
 	for(storage_device *sd = disks; sd != NULL; sd = sd->next){
-		if(sd->fs == NULL && sd->state == disk_ready){
+		if(sd->fs == NULL && sd->state == disk_ready && !sd->waiting){
 			fs_try_disk(fs, sd);
 		}
 	}
@@ -61,13 +62,47 @@ static unsigned size_in_kib(const storage_device *sd){
 	return sd->block_count * sd->block_size / 1024;
 }
 
+static void forget_disks(cap_id driver, u32 driver_id, const u32 *localid);
+
+// A driver that has been started again has found a disk. Is it one that was waiting for that ? (Only a disk that's
+// just the same is)
+static bool disk_is_back(cap_id driver, u32 driver_id, const vfs_disk_register *vdr){
+	bool same = false;
+	for(const storage_device *sd = disks; sd != NULL && !same; sd = sd->next){
+		same = sd->waiting && sd->driver_id == driver_id && sd->localid == vdr->localid && sd->whole == 0
+			&& sd->block_count == vdr->blocks && sd->block_size == vdr->block_size && sd->writable == (vdr->writable != 0);
+	}
+	if(!same){
+		forget_disks((cap_id){ CAP_ALL }, driver_id, &vdr->localid);
+		return false;
+	}
+	for(storage_device *sd = disks; sd != NULL; sd = sd->next){ // (and its partitions)
+		if(sd->waiting && sd->driver_id == driver_id && sd->localid == vdr->localid){
+			debug_print("disk %u is back, on cap 0x%x\n", (unsigned)sd->id, (unsigned)driver.id);
+			sd->driver = driver;
+			sd->waiting = false;
+			if(sd->fs != NULL){
+				fs_disk_again(sd);
+			}else if(sd->state == disk_ready){
+				fs_all_try_disk(sd);
+			}
+		}
+	}
+	return true;
+}
+
 void disk_register(cap_id driver, const vfs_disk_register *vdr){
+	const u32 driver_id = devmgr_driver_id(driver);
+	if(driver_id != 0 && disk_is_back(driver, driver_id, vdr)){
+		return;
+	}
 	if(vdr->block_size == 0 || vdr->block_size > VFS_DISK_READ_MAX){
 		debug_print("can't use a disk with blocks of %u bytes\n", (unsigned)vdr->block_size);
 		return;
 	}
 	storage_device *sd = add(&(storage_device){
 		.driver = driver,
+		.driver_id = driver_id,
 		.localid = vdr->localid,
 		.block_count = vdr->blocks,
 		.block_size = vdr->block_size,
@@ -91,6 +126,7 @@ void disk_add_fs(file_system *fs){
 void disk_add_partition(const storage_device *whole, u64 first, u64 count){
 	storage_device *sd = add(&(storage_device){
 		.driver = whole->driver,
+		.driver_id = whole->driver_id,
 		.localid = whole->localid,
 		.whole = whole->id,
 		.first = first,
@@ -108,7 +144,7 @@ void disk_add_partition(const storage_device *whole, u64 first, u64 count){
 
 bool disk_read(storage_device *sd, file_system *fs, u64 start, u32 count){
 	static u32 last_uid = 0;
-	if(!sd->readable || start >= sd->block_count || count > sd->block_count - start
+	if(!sd->readable || sd->waiting || start >= sd->block_count || count > sd->block_count - start
 	   || count > VFS_DISK_READ_MAX / sd->block_size){
 		return false;
 	}
@@ -156,7 +192,7 @@ void disk_read_reply(cap_id driver, const vfs_disk_read_reply *vdrr, size_t size
 
 bool disk_give(storage_device *sd, file_system *fs, cap_id *cap){
 	cap_id caps[2]; // (the FS driver's, and the disk's driver's)
-	if(!create_cap(sd->driver, caps)){
+	if(sd->waiting || !create_cap(sd->driver, caps)){
 		return false;
 	}
 	const vfs_disk_fs_driver vdfd = {
@@ -191,16 +227,19 @@ void disk_fs_gone(file_system *fs){
 	for(storage_device *sd = disks; sd != NULL; sd = sd->next){
 		if(sd->fs == fs){
 			sd->fs = NULL;
-			fs_all_try_disk(sd);
+			if(!sd->waiting){
+				fs_all_try_disk(sd);
+			}
 		}
 	}
 }
 
-// Forget a driver's disks: all of them, or only one (and its partitions)
-static void forget_disks(cap_id driver, const u32 *localid){
+// Forget a driver's disks: all of them, or only one (and its partitions). It's the driver with this cap, or (if
+// that's CAP_ALL) with this id
+static void forget_disks(cap_id driver, u32 driver_id, const u32 *localid){
 	for(storage_device **p = &disks; *p != NULL; ){
 		storage_device *sd = *p;
-		if(sd->driver.id == driver.id && (localid == NULL || sd->localid == *localid)){
+		if(((driver.id != CAP_ALL) ? sd->driver.id == driver.id : sd->driver_id == driver_id) && (localid == NULL || sd->localid == *localid)){
 			debug_print("disk %u is gone\n", (unsigned)sd->id);
 			drop_requests(sd, NULL);
 			fs_disk_gone(sd);
@@ -213,9 +252,22 @@ static void forget_disks(cap_id driver, const u32 *localid){
 }
 
 void disk_driver_gone(cap_id driver){
-	forget_disks(driver, NULL);
+	for(storage_device *sd = disks; sd != NULL; sd = sd->next){
+		if(sd->driver.id == driver.id && sd->driver_id != 0 && sd->state != disk_checking){
+			debug_print("disk %u is waiting for its driver\n", (unsigned)sd->id);
+			drop_requests(sd, NULL);
+			sd->waiting = true;
+			sd->driver = (cap_id){ CAP_ALL };
+		}
+	}
+	forget_disks(driver, 0, NULL); // (the others)
+	devmgr_forget_driver(driver);
+}
+
+void disk_driver_lost(u32 driver_id){
+	forget_disks((cap_id){ CAP_ALL }, driver_id, NULL);
 }
 
 void disk_gone(cap_id driver, u32 localid){
-	forget_disks(driver, &localid);
+	forget_disks(driver, 0, &localid);
 }

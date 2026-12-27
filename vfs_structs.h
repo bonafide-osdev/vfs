@@ -31,6 +31,8 @@ typedef enum {
 typedef struct storage_device_s {
 	struct storage_device_s *next;
 	cap_id driver; // how to talk to the driver
+	u32 driver_id; // devmgr's id for it (0: this isn't on a real disk)
+	bool waiting; // the driver has ended, but it's being started again
 	u32 localid; // the driver's id for it
 	u32 id; // and ours
 	u32 whole; // our id for the disk that it's a partition of (0: it isn't one)

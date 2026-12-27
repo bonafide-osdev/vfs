@@ -96,6 +96,19 @@ void fs_disk_gone(const storage_device *sd){
 	}
 }
 
+void fs_disk_again(storage_device *sd){
+	cap_id cap;
+	vfs_fs_is_disk vfid = about(sd, vfs_fs_is_disk_again);
+	vfid.start = sd->first; // (as in accept)
+	if(!sd->fs->disk || !disk_give(sd, sd->fs, &cap)){
+		return;
+	}
+	if(!ipc_reply(sd->fs->driver, &vfid, sizeof(vfid), &cap, 1)){
+		cap_destroy(cap);
+		debug_print("couldn't talk to an fs driver\n");
+	}
+}
+
 void fs_all_try_disk(storage_device *sd){
 	for(file_system *fs = file_systems; fs != NULL; fs = fs->next){
 		if(fs->disk){
@@ -142,7 +155,7 @@ static void accept(file_system *fs, storage_device *sd, const char *label){
 void fs_is_disk(cap_id driver, const vfs_fs_is_disk *vfid){
 	file_system *fs = fs_find(driver);
 	storage_device *sd = disk_find(vfid->id);
-	if(fs == NULL || sd == NULL || sd->fs != NULL || sd->state != disk_ready){
+	if(fs == NULL || sd == NULL || sd->fs != NULL || sd->state != disk_ready || sd->waiting){
 		return; // (it's gone, or another driver has it)
 	}
 	switch(vfid->state){

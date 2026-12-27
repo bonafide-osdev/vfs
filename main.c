@@ -23,6 +23,7 @@
 union packet {
 	vfs_packet header; // (devmgr's is the same)
 	devmgr_find_class found;
+	devmgr_driver_lost lost;
 	vfs_disk_register disk;
 	vfs_disk_gone gone;
 	vfs_disk_read_reply read;
@@ -62,9 +63,16 @@ static void handle_message(cap_id from, union packet *p, size_t size, cap_id cap
 			bool fs = (strncmp(p->found.classname, "FS", sizeof(p->found.classname)) == 0);
 			// The driver knows, and will say what it has. There could be more
 			debug_print("found a%s driver, cap = 0x%x\n", fs ? "n FS" : " STORAGE", (unsigned)cap.id);
+			if(!fs && !devmgr_remember_driver(cap, p->found.driver)){
+				debug_print("no memory, so its disks can't wait for it if it crashes\n");
+			}
 			if(!devmgr_want_class(fs ? "FS" : "STORAGE")){
 				debug_print("couldn't talk to devmgr\n");
 			}
+			return;
+		}
+		if(size == sizeof(p->lost) && p->header.type == DEVMGR_DRIVER_LOST){
+			disk_driver_lost(p->lost.driver);
 			return;
 		}
 	}else if(size == sizeof(p->disk) && p->header.type == VFS_DISK_REGISTER){
