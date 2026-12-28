@@ -243,6 +243,7 @@ static void forget_disks(cap_id driver, u32 driver_id, const u32 *localid){
 			debug_print("disk %u is gone\n", (unsigned)sd->id);
 			drop_requests(sd, NULL);
 			fs_disk_gone(sd);
+			gpt_forget(sd);
 			*p = sd->next;
 			free(sd);
 		}else{

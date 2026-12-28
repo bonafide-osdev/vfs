@@ -4,15 +4,15 @@
 // this code is covered by the BGL (BFOS Global License)
 
 // Finding a disk's partitions, so that no driver has to. Each is a disk too (of the same
-// driver's), that starts part of the way in. FS drivers aren't offered the whole one then
-//
-// TODO: GUID partition tables
+// driver's), that starts part of the way in. FS drivers aren't offered the whole one then.
+// These are the PC's own partition tables: gpt.c has GUID partition tables
 
 #include "string.h"
 
 #include "vfs.h"
 
-#define SECTOR 512 // (partition tables only have one size)
+#define SECTOR 512 // (how big a table is)
+#define BIG_SECTOR 4096 // some disks only have these: it's at the start of one, and counts in them
 #define MAX_TABLES 64 // (a bad disk's could go round in a circle)
 #define MAGIC 0xAA55
 
@@ -70,9 +70,7 @@ static bool read_table(storage_device *sd, u64 where){
 
 static void add_partition(const storage_device *sd, const table_entry *e){
 	const u64 start = sd->table + e->start;
-	if(e->type == TYPE_GPT){
-		debug_print("disk %u has a GUID partition table, which can't be used yet\n", (unsigned)sd->id);
-	}else if(e->size == 0 || start >= sd->block_count || e->size > sd->block_count - start){
+	if(e->size == 0 || start >= sd->block_count || e->size > sd->block_count - start){
 		debug_print("disk %u has a partition that doesn't fit on it\n", (unsigned)sd->id);
 	}else{
 		disk_add_partition(sd, start, e->size);
@@ -85,8 +83,19 @@ static void no_partitions(storage_device *sd){
 	fs_all_try_disk(sd);
 }
 
+// Is one of them this type ?
+static bool has_type(const partition_table *t, u8 type){
+	for(size_t i = 0; i < 4; i++){
+		if(t->entries[i].type == type){
+			return true;
+		}
+	}
+	return false;
+}
+
 void partitions_find(storage_device *sd){
-	if(sd->block_size != SECTOR || !read_table(sd, 0)){
+	// (a CD can have a table that's for when it's copied to a USB stick)
+	if((sd->block_size != SECTOR && sd->block_size != BIG_SECTOR) || !read_table(sd, 0)){
 		no_partitions(sd);
 	}
 }
@@ -94,6 +103,10 @@ void partitions_find(storage_device *sd){
 void partitions_read_reply(storage_device *sd, const void *data){
 	const bool first = (sd->tables == 1);
 	partition_table t;
+	if(sd->gpt != NULL){
+		gpt_read_reply(sd, data);
+		return;
+	}
 	if(data != NULL){
 		memcpy(&t, data, sizeof(t));
 	}
@@ -101,6 +114,10 @@ void partitions_read_reply(storage_device *sd, const void *data){
 		if(first){
 			no_partitions(sd);
 		}
+		return;
+	}
+	if(first && has_type(&t, TYPE_GPT)){
+		gpt_find(sd); // (this table's only so that nothing thinks that the disk is empty)
 		return;
 	}
 	sd->state = disk_partitioned;
