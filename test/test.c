@@ -148,6 +148,10 @@ int main(int argc, char *argv[]){
 	look(512, 0);
 	expect("the PC's own partitions", 3, mbr, 512);
 
+	set(image + 446 + 4, 0xCD, 1);
+	look(512, 0);
+	must(whole, "a CD that's on a USB stick");
+
 	load(argv[1]);
 	look(512, 0);
 	const u64 gpt[][2] = { { MIB(1), MIB(9) }, { MIB(10), MIB(20) }, { MIB(40), found[2].count * 512 } };

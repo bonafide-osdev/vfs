@@ -19,6 +19,7 @@
 #define TYPE_NONE 0x00
 #define TYPE_EXTENDED 0x05
 #define TYPE_EXTENDED_LBA 0x0F
+#define TYPE_CD 0xCD // what's on a CD, copied to a USB stick
 #define TYPE_GPT 0xEE
 
 typedef struct {
@@ -110,7 +111,8 @@ void partitions_read_reply(storage_device *sd, const void *data){
 	if(data != NULL){
 		memcpy(&t, data, sizeof(t));
 	}
-	if(data == NULL || !is_table(sd, &t)){
+	// (a CD's file system starts where the disk does, but its partition is after this table)
+	if(data == NULL || !is_table(sd, &t) || (first && has_type(&t, TYPE_CD))){
 		if(first){
 			no_partitions(sd);
 		}
