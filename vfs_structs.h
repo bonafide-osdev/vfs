@@ -48,6 +48,7 @@ typedef struct storage_device_s {
 	// how many tables there have been
 	u64 table, extended;
 	u32 tables;
+	struct gpt_s *gpt; // (NULL: it isn't a GUID partition table that's being read)
 } storage_device;
 
 // Someone whose programs use files

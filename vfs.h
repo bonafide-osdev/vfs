@@ -48,6 +48,11 @@ void fs_read_reply(file_system *fs, storage_device *sd, u64 start, u32 count, co
 void partitions_find(storage_device *sd); // does it have any ? Then offer them, or it, to FS drivers
 void partitions_read_reply(storage_device *sd, const void *data); // (NULL: it couldn't be read)
 
+// from gpt.c
+void gpt_find(storage_device *sd); // it has GUID partition tables: get the partitions
+void gpt_read_reply(storage_device *sd, const void *data); // (NULL: it couldn't be read)
+void gpt_forget(storage_device *sd); // stop, if that's still being done
+
 // from user.c
 void client_add(const auth_service_cap *asc); // auth says that a program can talk to us
 bool client_is(cap_id program); // is it one of those ?
