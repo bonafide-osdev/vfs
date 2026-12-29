@@ -1,7 +1,7 @@
 //              ---- gpt.c ----
 // this source code (making up part of the VFS engine)
-// is copyright 2026 ScottNZ LTD, ALL RIGHTS RESERVED
-// this code is covered by the BGL (BFOS Global License)
+// is copyright 2026 Scott Parlane
+// SPDX-License-Identifier: GPL-3.0-only
 
 // GUID partition tables. There are two of them: one's at the start of the disk, and the other's at the end, for if
 // that's damaged. Each is a header, and an array with an entry for each partition (which can be somewhere else).
