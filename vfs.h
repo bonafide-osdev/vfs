@@ -37,6 +37,10 @@ void disk_fs_gone(file_system *fs); // it can't have disks, or wait for them
 void fs_register(cap_id driver, const vfs_fs_register *vfr); // there's an FS driver
 void fs_driver_gone(cap_id driver);
 bool fs_is_driver(cap_id cap);
+// Send something to an FS driver. If too much is waiting for it already, this is kept until there's room. false: it
+// couldn't be (and cap is still ours)
+bool fs_send(file_system *fs, const void *message, size_t size, cap_id cap);
+void fs_send_unsent(void); // is there room for any of that now ?
 void fs_try_disk(file_system *fs, storage_device *sd); // is this disk for it ?
 void fs_disk_gone(const storage_device *sd); // tell the one that has it
 void fs_disk_again(storage_device *sd); // the same, when the disk has a new driver

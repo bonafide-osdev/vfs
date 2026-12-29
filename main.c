@@ -138,5 +138,6 @@ int main(void){
 			}
 			yield(); // (NPM's doesn't wait)
 		}
+		fs_send_unsent(); // (a driver always answers some of what fills its room, so this is soon enough)
 	}
 }

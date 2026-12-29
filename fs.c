@@ -26,6 +26,57 @@ bool fs_is_driver(cap_id cap){
 	return fs_find(cap) != NULL;
 }
 
+struct fs_message_s {
+	struct fs_message_s *next;
+	cap_id cap;
+	size_t size;
+	char data[];
+};
+
+static bool send_now(const file_system *fs, const void *message, size_t size, cap_id cap){
+	return ipc_reply(fs->driver, (void *)message, size, &cap, (cap.id != 0) ? 1 : 0);
+}
+
+bool fs_send(file_system *fs, const void *message, size_t size, cap_id cap){
+	if(fs->unsent == NULL && send_now(fs, message, size, cap)){
+		return true;
+	}
+	struct fs_message_s *m = malloc(sizeof(*m) + size);
+	if(m == NULL){
+		return false;
+	}
+	*m = (struct fs_message_s){ .cap = cap, .size = size };
+	memcpy(m->data, message, size);
+	struct fs_message_s **last = &fs->unsent;
+	while(*last != NULL){
+		last = &(*last)->next;
+	}
+	*last = m;
+	return true;
+}
+
+void fs_send_unsent(void){
+	for(file_system *fs = file_systems; fs != NULL; fs = fs->next){
+		struct fs_message_s *m;
+		while((m = fs->unsent) != NULL && send_now(fs, m->data, m->size, m->cap)){
+			fs->unsent = m->next;
+			free(m);
+		}
+	}
+}
+
+// (The driver's gone)
+static void forget_unsent(file_system *fs){
+	struct fs_message_s *m;
+	while((m = fs->unsent) != NULL){
+		fs->unsent = m->next;
+		if(m->cap.id != 0){
+			cap_destroy(m->cap);
+		}
+		free(m);
+	}
+}
+
 void fs_register(cap_id driver, const vfs_fs_register *vfr){
 	if(fs_find(driver) != NULL){
 		debug_print("an FS driver is here already\n");
@@ -63,6 +114,7 @@ void fs_driver_gone(cap_id driver){
 			*p = fs->next; // (so its disks aren't offered to it)
 			disk_fs_gone(fs);
 			file_fs_gone(fs);
+			forget_unsent(fs);
 			free(fs);
 			return;
 		}
@@ -84,14 +136,14 @@ static vfs_fs_is_disk about(const storage_device *sd, vfs_fs_is_disk_state state
 
 void fs_try_disk(file_system *fs, storage_device *sd){
 	vfs_fs_is_disk vfid = about(sd, vfs_fs_is_disk_inform);
-	if(!ipc_reply(fs->driver, &vfid, sizeof(vfid), NULL, 0)){
+	if(!fs_send(fs, &vfid, sizeof(vfid), (cap_id){ 0 })){
 		debug_print("couldn't talk to an fs driver\n");
 	}
 }
 
 void fs_disk_gone(const storage_device *sd){
 	vfs_fs_is_disk vfid = about(sd, vfs_fs_is_disk_gone);
-	if(sd->fs != NULL && sd->fs->disk && !ipc_reply(sd->fs->driver, &vfid, sizeof(vfid), NULL, 0)){
+	if(sd->fs != NULL && sd->fs->disk && !fs_send(sd->fs, &vfid, sizeof(vfid), (cap_id){ 0 })){
 		debug_print("couldn't talk to an fs driver\n");
 	}
 }
@@ -103,7 +155,7 @@ void fs_disk_again(storage_device *sd){
 	if(!sd->fs->disk || !disk_give(sd, sd->fs, &cap)){
 		return;
 	}
-	if(!ipc_reply(sd->fs->driver, &vfid, sizeof(vfid), &cap, 1)){
+	if(!fs_send(sd->fs, &vfid, sizeof(vfid), cap)){
 		cap_destroy(cap);
 		debug_print("couldn't talk to an fs driver\n");
 	}
@@ -130,7 +182,7 @@ void fs_read_reply(file_system *fs, storage_device *sd, u64 start, u32 count, co
 	if(length > 0){
 		memcpy(r.vfid.data, data, length);
 	}
-	if(!ipc_reply(fs->driver, &r, sizeof(r.vfid) + length, NULL, 0)){
+	if(!fs_send(fs, &r, sizeof(r.vfid) + length, (cap_id){ 0 })){
 		debug_print("couldn't talk to an fs driver\n");
 	}
 }
@@ -145,7 +197,8 @@ static void accept(file_system *fs, storage_device *sd, const char *label){
 	mount_label(sd, label);
 	vfs_fs_is_disk vfid = about(sd, vfs_fs_is_disk_accept);
 	vfid.start = sd->first; // (the FS driver talks to the disk's, which doesn't know about partitions)
-	if(!ipc_reply(fs->driver, &vfid, sizeof(vfid), &cap, 1)){
+	if(!fs_send(fs, &vfid, sizeof(vfid), cap)){
+		cap_destroy(cap);
 		debug_print("couldn't talk to an fs driver\n");
 		return;
 	}
