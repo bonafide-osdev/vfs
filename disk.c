@@ -11,17 +11,20 @@
 
 static storage_device *disks = NULL;
 
-// What an FS driver is waiting for
+// What an FS driver is waiting for. A disk's driver is only sent one at a time: all of its answers come to one cap, and
+// if there wasn't room for one there that disk would wait for ever
 struct request {
 	struct request *next;
+	cap_id driver; // the disk's
+	bool sent; // (the first of each driver's always is, and no others)
 	u32 uid; // which one this is
-	u32 disk; // (its id)
+	u32 disk; // (its id. 0: nobody's waiting for this now, but it hasn't been answered)
 	file_system *fs; // (NULL: we are, for the partitions)
 	u64 start;
 	u32 count;
 };
 
-static struct request *requests = NULL;
+static struct request *requests = NULL; // (the oldest is first)
 
 storage_device *disk_first(void){
 	return disks;
@@ -142,6 +145,48 @@ void disk_add_partition(const storage_device *whole, u64 first, u64 count){
 	}
 }
 
+static bool send_request(struct request *r, const storage_device *sd){
+	const vfs_disk_read vdr = {
+		.header = { VFS_DISK_READ, sizeof(vdr) - sizeof(vfs_packet) },
+		.localid = sd->localid,
+		.uid = r->uid,
+		.block = sd->first + r->start,
+		.count = r->count,
+	};
+	r->sent = ipc_reply(r->driver, (void *)&vdr, sizeof(vdr), NULL, 0);
+	return r->sent;
+}
+
+// Tell whoever's waiting. reply: NULL if it couldn't be read
+static void finish(const struct request *r, storage_device *sd, const vfs_disk_read_reply *reply){
+	if(r->fs == NULL){
+		partitions_read_reply(sd, (reply != NULL) ? reply->data : NULL);
+	}else{
+		fs_read_reply(r->fs, sd, r->start, (reply != NULL) ? r->count : 0, (reply != NULL) ? reply->data : NULL);
+	}
+}
+
+// The last one that this driver was sent is over
+static void send_next(cap_id driver){
+	for(struct request **p = &requests; *p != NULL; ){
+		struct request *r = *p;
+		if(r->driver.id != driver.id){
+			p = &r->next;
+			continue;
+		}
+		storage_device *sd = disk_find(r->disk);
+		if(r->sent || (sd != NULL && send_request(r, sd))){
+			return;
+		}
+		*p = r->next;
+		if(sd != NULL){
+			finish(r, sd, NULL);
+		}
+		free(r);
+		p = &requests; // (that could have changed them)
+	}
+}
+
 bool disk_read(storage_device *sd, file_system *fs, u64 start, u32 count){
 	static u32 last_uid = 0;
 	if(!sd->readable || sd->waiting || start >= sd->block_count || count > sd->block_count - start
@@ -152,42 +197,39 @@ bool disk_read(storage_device *sd, file_system *fs, u64 start, u32 count){
 	if(r == NULL){
 		return false;
 	}
-	*r = (struct request){ requests, ++last_uid, sd->id, fs, start, count };
-	const vfs_disk_read vdr = {
-		.header = { VFS_DISK_READ, sizeof(vdr) - sizeof(vfs_packet) },
-		.localid = sd->localid,
-		.uid = r->uid,
-		.block = sd->first + start,
-		.count = count,
-	};
-	if(!ipc_reply(sd->driver, (void *)&vdr, sizeof(vdr), NULL, 0)){
+	*r = (struct request){ .driver = sd->driver, .uid = ++last_uid, .disk = sd->id, .fs = fs, .start = start, .count = count };
+	bool busy = false;
+	struct request **last = &requests;
+	for(; *last != NULL; last = &(*last)->next){
+		busy = busy || (*last)->driver.id == sd->driver.id;
+	}
+	if(!busy && !send_request(r, sd)){
 		free(r);
 		return false;
 	}
-	requests = r;
+	*last = r;
 	return true;
 }
 
 void disk_read_reply(cap_id driver, const vfs_disk_read_reply *vdrr, size_t size){
 	struct request **p = &requests;
-	while(*p != NULL && (*p)->uid != vdrr->uid){
+	while(*p != NULL && !((*p)->sent && (*p)->uid == vdrr->uid && (*p)->driver.id == driver.id)){
 		p = &(*p)->next;
 	}
-	storage_device *sd = (*p != NULL) ? disk_find((*p)->disk) : NULL;
-	if(sd == NULL || sd->driver.id != driver.id){
+	if(*p == NULL){
 		debug_print("a disk's driver sent something that nobody asked for\n");
 		return;
 	}
 	struct request r = **p;
 	free(*p);
 	*p = r.next;
-	// (Only if it's all there)
-	bool ok = (vdrr->count == r.count && size - sizeof(*vdrr) == (size_t)r.count * sd->block_size);
-	if(r.fs == NULL){
-		partitions_read_reply(sd, ok ? vdrr->data : NULL);
-	}else{
-		fs_read_reply(r.fs, sd, r.start, ok ? r.count : 0, vdrr->data);
+	storage_device *sd = disk_find(r.disk);
+	if(sd != NULL){
+		// (Only if it's all there)
+		const bool ok = (vdrr->count == r.count && size - sizeof(*vdrr) == (size_t)r.count * sd->block_size);
+		finish(&r, sd, ok ? vdrr : NULL);
 	}
+	send_next(driver);
 }
 
 bool disk_give(storage_device *sd, file_system *fs, cap_id *cap){
@@ -214,11 +256,14 @@ static void drop_requests(const storage_device *sd, const file_system *fs){
 	for(struct request **p = &requests; *p != NULL; ){
 		struct request *r = *p;
 		if((sd != NULL && r->disk == sd->id) || (fs != NULL && r->fs == fs)){
-			*p = r->next;
-			free(r);
-		}else{
-			p = &r->next;
+			if(!r->sent){
+				*p = r->next;
+				free(r);
+				continue;
+			}
+			r->disk = 0; // (the next has to wait until this is answered)
 		}
+		p = &r->next;
 	}
 }
 
@@ -253,10 +298,18 @@ static void forget_disks(cap_id driver, u32 driver_id, const u32 *localid){
 }
 
 void disk_driver_gone(cap_id driver){
+	for(struct request **p = &requests; *p != NULL; ){ // (it won't answer them)
+		struct request *r = *p;
+		if(r->driver.id == driver.id){
+			*p = r->next;
+			free(r);
+		}else{
+			p = &r->next;
+		}
+	}
 	for(storage_device *sd = disks; sd != NULL; sd = sd->next){
 		if(sd->driver.id == driver.id && sd->driver_id != 0 && sd->state != disk_checking){
 			debug_print("disk %u is waiting for its driver\n", (unsigned)sd->id);
-			drop_requests(sd, NULL);
 			sd->waiting = true;
 			sd->driver = (cap_id){ CAP_ALL };
 		}
