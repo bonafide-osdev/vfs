@@ -86,11 +86,11 @@ static bool is_busy(const file_system *fs){
 }
 
 // (reading none of something says what it is)
-static bool ask_driver(const file_system *fs, struct file_request *f){
+static bool ask_driver(file_system *fs, struct file_request *f){
 	static u32 last_uid = 0;
 	f->ask.uid = ++last_uid;
 	if(f->step == step_do && f->ask.header.type != VFS_FILE_PATH){
-		return ipc_reply(fs->driver, &f->ask, f->size, NULL, 0);
+		return fs_send(fs, &f->ask, f->size, (cap_id){ 0 });
 	}
 	vfs_file_ask what = {
 		.header = { VFS_FILE_READ, sizeof(what) - sizeof(vfs_packet) },
@@ -98,7 +98,7 @@ static bool ask_driver(const file_system *fs, struct file_request *f){
 		.disk = f->ask.disk,
 	};
 	memcpy(what.path, f->ask.path, sizeof(what.path));
-	return ipc_reply(fs->driver, &what, sizeof(what), NULL, 0);
+	return fs_send(fs, &what, sizeof(what), (cap_id){ 0 });
 }
 
 // Ask the drivers that aren't doing anything. (They only have one each, as the answers to

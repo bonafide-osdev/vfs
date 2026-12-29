@@ -19,6 +19,7 @@ typedef struct file_system_s {
 	bool disk; // data is stored on a disk
 	char name[16]; // (if it isn't) what paths call it
 	char type[16]; // what sort it is
+	struct fs_message_s *unsent; // what there's been no room for yet (the oldest is first)
 } file_system;
 
 typedef enum {
