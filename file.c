@@ -239,7 +239,7 @@ static u32 go_on(struct file_request *f){
 	if(place.top && type == VFS_FILE_PATH){
 		return answer_path(f, vfs_file_is_directory, 0);
 	}
-	if(writing && place.top && !(f->ask.flags & (VFS_FILE_MODE | VFS_FILE_OWNER))){
+	if(writing && place.top && !(f->ask.flags & (VFS_FILE_MODE | VFS_FILE_OWNER | VFS_FILE_SHARES))){
 		return top_status(&f->ask, place.writable);
 	}
 	if(writing && !place.writable){
