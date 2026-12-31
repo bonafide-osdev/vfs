@@ -36,7 +36,9 @@ static struct file_request *files = NULL; // (the oldest is first)
 
 static void send_answer(const struct file_request *f, vfs_file_answer *a, size_t size){
 	a->header = (vfs_packet){ f->ask.header.type, size - sizeof(vfs_packet) };
+	const vfs_user *user = client_user(f->program, f->ask.user);
 	a->uid = f->uid;
+	a->user = (user != NULL) ? user->uid : 0;
 	if(!ipc_reply(f->program, a, size, NULL, 0)){
 		debug_print("couldn't answer a program\n");
 	}
@@ -67,6 +69,20 @@ static u32 answer_path(struct file_request *f, u32 status, u64 size){
 	return ANSWERED;
 }
 
+// (VFS_FILE_ITSELF) "/" isn't on any file system
+static u32 answer_itself(const struct file_request *f){
+	static union {
+		vfs_file_answer answer;
+		char data[sizeof(vfs_file_answer) + sizeof(vfs_file_entry)];
+	} r;
+	const vfs_file_entry e = { .directory = VFS_ENTRY_DIRECTORY };
+	const size_t length = (f->ask.offset == 0 && f->ask.count >= sizeof(e)) ? sizeof(e) : 0;
+	r.answer = (vfs_file_answer){ .status = vfs_file_ok, .count = length };
+	memcpy(r.answer.data, &e, length);
+	send_answer(f, &r.answer, sizeof(r.answer) + length);
+	return ANSWERED;
+}
+
 static void forget(struct file_request *f){
 	struct file_request **p = &files;
 	while(*p != f){
@@ -88,7 +104,12 @@ static bool is_busy(const file_system *fs){
 // (reading none of something says what it is)
 static bool ask_driver(file_system *fs, struct file_request *f){
 	static u32 last_uid = 0;
+	const vfs_user *user = client_user(f->program, f->ask.user);
+	if(user == NULL){
+		return false;
+	}
 	f->ask.uid = ++last_uid;
+	f->ask.user = user->uid; // (whatever the program said)
 	if(f->step == step_do && f->ask.header.type != VFS_FILE_PATH){
 		return fs_send(fs, &f->ask, f->size, (cap_id){ 0 });
 	}
@@ -96,6 +117,7 @@ static bool ask_driver(file_system *fs, struct file_request *f){
 		.header = { VFS_FILE_READ, sizeof(what) - sizeof(vfs_packet) },
 		.uid = f->ask.uid,
 		.disk = f->ask.disk,
+		.user = f->ask.user,
 	};
 	memcpy(what.path, f->ask.path, sizeof(what.path));
 	return fs_send(fs, &what, sizeof(what), (cap_id){ 0 });
@@ -199,6 +221,9 @@ static u32 go_on(struct file_request *f){
 		return ask_about(f, user, step_path, part);
 	}
 	if(mount_is_root(f->path.text)){
+		if(type == VFS_FILE_LIST && (f->ask.flags & VFS_FILE_ITSELF)){
+			return answer_itself(f);
+		}
 		if(type == VFS_FILE_LIST){
 			f->ask.uid = f->uid;
 			mounts_list(f->program, user, &f->ask);
@@ -214,7 +239,7 @@ static u32 go_on(struct file_request *f){
 	if(place.top && type == VFS_FILE_PATH){
 		return answer_path(f, vfs_file_is_directory, 0);
 	}
-	if(writing && place.top){
+	if(writing && place.top && !(f->ask.flags & (VFS_FILE_MODE | VFS_FILE_OWNER))){
 		return top_status(&f->ask, place.writable);
 	}
 	if(writing && !place.writable){
