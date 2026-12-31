@@ -333,6 +333,9 @@ void file_answered(cap_id driver, vfs_file_answer *a, size_t size){
 	const bool wanted = (f->ask.flags & VFS_FILE_NO_FOLLOW) && f->step == step_do && a->size == strlen(f->ask.path)
 		&& f->ask.header.type != VFS_FILE_WRITE;
 	const bool about = (f->step != step_do || f->ask.header.type == VFS_FILE_PATH); // (see ask_driver)
+	if(a->status != vfs_file_link && f->ask.header.type == VFS_FILE_WRITE && (f->ask.flags & VFS_FILE_RENAME)){
+		a->count = 0; // (it's how long the new path is on the disk, which isn't what the program gave us)
+	}
 	u32 status;
 	if(a->status == vfs_file_link && !wanted){
 		status = follow(f, a);
